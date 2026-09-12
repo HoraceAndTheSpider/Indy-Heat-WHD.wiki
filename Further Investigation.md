@@ -1,218 +1,187 @@
-# Indy Heat — Further Investigation
+# Further Investigation
 
-This is the **only wiki page used for unresolved research questions, planned reverse-engineering and development sequence**.
+This page is the research ledger for **open questions and future work only**. Stable findings belong in the other wiki pages.
 
-Established results should be moved into:
+## 1. Identify the exact pre-race waypoint decode routine
 
-- [[Track Data and Runtime Setup]]
-- [[Waypoint, AI and Car Behaviour]]
+Live captures have bracketed the transformation tightly enough for editor modelling but not yet identified the writer itself.
 
-as soon as they become sufficiently supported.
-
-## Immediate priority — prove waypoint normalisation
-
-The primary blocker is now narrowly defined.
-
-The static six-byte path records appear to be converted into their runtime representation approximately as follows:
+Known boundaries:
 
 ```text
-+0.w  NEG.W
-+2.b  NOT.B
-+3.b  NEG.B
-+4.w  ADD.W #13
+first $6230 startup execution       stored/encoded waypoints
+$6292                               stored/encoded
+$6296                               stored/encoded
+$62A2                               stored/encoded
+$62A8                               stored/encoded
+...
+first $58A6 track-setup execution   decoded/runtime waypoints
 ```
 
-The transformation is strongly supported by runtime behaviour and data invariants, but the actual ordinary 68000 preparation loop has not yet been located.
+The remaining target is to trace the menu-to-race preparation path leading to the `$65AC -> $58A6` track-setup call and locate the pass that complements the route bytes.
 
-The next investigation should therefore trace execution after the game's startup entry reached from `$6230` and locate the destructive pass over the waypoint block.
-
-The code must be checked for:
-
-1. exact start address;
-2. exact terminating address or record count;
-3. whether all four transformations occur in the same loop;
-4. how descriptor boundaries are treated;
-5. whether descriptor counts are also modified;
-6. how the zero record at `$3D24` is excluded or handled;
-7. whether any other sentinel/special cases exist.
-
-The Indianapolis route-C boundary is the most useful signature:
+Useful pre-race call sequence around runtime `$6570-$65B0`:
 
 ```text
-last ordinary record  $3D1E
-zero sentinel         $3D24
+$657C -> $BA4E
+$6580 -> $B5B8
+$6584 -> $7202
+$6594 -> $B6D8
+$65A0 -> $BB1A
+$65A4 -> $B744
+$65AC -> $58A6
+$65B0 -> $66B2
 ```
 
-A correct preparation loop should explain why the sentinel does not receive an ordinary `+13` link conversion.
+Static tracing should first determine which of these routines can reach or iterate the waypoint range, then use at most one or two emulator breakpoints to confirm the writer.
 
-## Descriptor-count semantics
+## 2. Prove the exact decode scope and zero-sentinel handling
 
-The stored descriptors satisfy:
+The ordinary six-byte records are proven to decode with bytewise XOR `$FF`.
+
+The end of Indianapolis Route C has a zero six-byte value at runtime address `$3D24` in the stored/decompressed image. Its treatment should be established explicitly before a general-purpose writer assumes that every six-byte slot in the whole `$1108-$3D24` region is complemented.
+
+Questions to close:
+
+- Is `$3D24` outside the complemented range?
+- Is it a special terminator/reset value restored after a larger complement pass?
+- Are there any non-route bytes inside the apparent contiguous region that must be excluded?
+
+Until this is proved, the editor should keep special/sentinel entries read-only and should encode only descriptor-owned ordinary records.
+
+## 3. Resolve descriptor count/end iteration semantics
+
+Every principal descriptor satisfies:
 
 ```text
-end - start == count × 6
+end - start == count * 6
 ```
 
-but runtime nearest-point processing appears to load `count` and use `DBF`, implying `count + 1` candidate records.
+However, the nearest-point and route-setup code load descriptor `+8.w` and use `DBF`, which normally implies `count + 1` loop iterations.
 
-This needs to be reconciled with:
+The exact meaning of the `end` pointer and the relationship between adjacent route descriptors must be established before the editor is allowed to resize routes or rewrite descriptor boundaries.
 
-- adjacent A/B/C descriptors sharing endpoint/start addresses;
-- the Indianapolis-C zero sentinel;
-- any setup-time change to the descriptor count;
-- the precise meaning of the descriptor's `end` field.
+Required proof:
 
-This must be resolved before an editor is allowed to change route sizes.
+- trace one complete descriptor scan with live pointer/count values;
+- establish whether the end point is shared, inclusive, exclusive or deliberately borrowed from the following range;
+- check how the final Route C / circuit boundary is treated;
+- determine whether descriptor `+8` is modified before any consumer.
 
-## Revalidate every route after the normaliser is proven
+## 4. Name the waypoint progress high bit
 
-Once the exact startup transformation is known, all ten circuits should be regenerated using only:
+The low seven bits of decoded waypoint byte `+2` are the progress/checkpoint ordinal. The high bit is independent metadata and appears in structured patterns across routes.
 
-```text
-proven runtime records
-+
-runtime $B082 projection
-```
+Trace every code path that tests or branches on bit 7 and determine its gameplay role. Preserve it unchanged in the editor until its meaning is proved.
 
-Validation should include:
+## 5. Recover the exact waypoint-to-screen projection wrapper
 
-- route A;
-- route B;
-- route C;
-- percentage of projected points landing on surface class `0`;
-- visual correspondence with the circuit artwork;
-- route direction;
-- pit-lane correspondence for route C;
-- exceptional graph jumps.
+Runtime `$B082` is the code-proven world/local-to-surface projection routine, and previous validation showed excellent road-surface agreement.
 
-No manually fitted affine scaling should be reintroduced unless the actual code contradicts `$B082`.
+The remaining implementation task is to recover and document the exact values supplied in `D0`, `D1` and `D2` when route points are projected for diagnostic/editor rendering, including any race-origin, orientation, height/depth or fixed-point preparation performed before `$B082`.
 
-## Decode path byte +2 high bit
+This is required before the next viewer labels a route overlay as exact rather than merely data-correct.
 
-The low seven bits are established as progress/checkpoint information.
+## 6. Complete Route A/B switching semantics
 
-The purpose of:
+Routes A and B are both normal AI racing lines and the game can switch between them.
 
-```text
-point[2] bit 7
-```
+Trace the conditions and pointer fields controlling those changes, including:
 
-still needs to be traced.
+- nearby-car conflict;
+- avoidance/overtaking behaviour;
+- random or strategic line choice;
+- collision/recovery interaction;
+- whether special `+4.w` topology links participate in line switching.
 
-Search both reads and tests of the high bit and determine whether it represents, for example:
+The editor can display both routes now, but should not expose invented strategy labels or tuning controls until these conditions are proved.
 
-- route transition state;
-- special checkpoint;
-- braking/steering hint;
-- pit/service behaviour;
-- branch/join metadata.
+## 7. Finish pit/service record layout and human pit geometry
 
-The editor must retain the flag unchanged until its meaning is known.
+Four approximately 22-byte pit/service records exist per circuit and CPU Route C is the pit/service path.
 
-## Decode exact +4 link semantics
+Complete the field-by-field layout:
 
-Runtime `+4.w` is established as a signed relative path displacement.
-
-Further tracing should determine exactly how the target point is used by steering.
-
-In particular:
-
-- nearest point versus look-ahead target;
-- branch/join behaviour;
-- meaning of larger positive and negative jumps;
-- whether A/B switching is encoded partly through these links;
-- route-C joins and exits.
-
-This should produce an explicit graph model suitable for an editor.
-
-## Prove A/B switching conditions
-
-A and B are established as alternate normal AI racing paths.
-
-The remaining work is to identify the precise switching criteria:
-
-- traffic proximity;
-- overtaking;
-- collision avoidance;
-- randomisation;
-- return-to-line behaviour;
-- any circuit-specific switching points.
-
-This should be code-traced rather than inferred purely from overlays.
-
-## Complete pit/service model
-
-Route C and the four 22-byte service slots should be decoded together.
-
-Required outputs:
-
-- full 22-byte pit-slot structure;
-- slot world/local coordinates;
-- screen-position fields;
-- AI route-C transition into service;
-- service completion and route re-entry;
+- local/world service target;
+- screen/service-animation position;
+- orientation/entry state;
+- car-specific slot selection;
 - human pit-entry geometry;
-- human speed threshold;
-- other state requirements for service activation.
+- speed threshold and service-state transition;
+- exit/rejoin behaviour.
 
-This should explain the complete pit system rather than treating the route and fixed slots as unrelated data.
+This is needed before pit placement becomes a normal editor feature.
 
-## Complete human lap/checkpoint model
+## 8. Locate the original circuit palettes
 
-The current progress-wrap behaviour strongly identifies the waypoint ordinal as the anti-shortcut system.
+The circuit artwork is 5-plane / 32-index data, but the next viewer should render it using the original game palette rather than diagnostic greyscale/index colours.
 
-The remaining tracing should document:
+Locate whether palettes are:
 
-- exact forward-wrap thresholds;
-- exact reverse-wrap conditions;
-- lap increment;
-- progress reduction;
-- start/finish treatment;
-- reset behaviour;
-- any dependence on path bit 7.
+- per circuit;
+- shared by groups;
+- copied/generated during race setup;
+- stored in the main image or another resource.
 
-Once established, the editor can validate whether a modified path still produces a legal lap.
+Then expose palette import/export without changing bitmap indices.
 
-## Viewer/editor update gate
+## 9. Car BOB/sprite resources
 
-The current distributed viewer should not acquire editable waypoint topology until the normalisation and descriptor-boundary behaviour are code-proven.
+Identify and document:
 
-After that point, the next viewer revision should:
+- car graphics resources;
+- animation frame tables;
+- colour/team handling;
+- masks and blitter layout;
+- draw ordering relative to the foreground/occlusion mask.
 
-- use normalised runtime route data;
-- use `$B082` projection;
-- show A and B as alternate racing lines;
-- show C distinctly as the service route;
-- display travel direction;
-- display route ordinals;
-- optionally display graph links;
-- display the four pit slots;
-- retain unknown flags/fields losslessly.
+This is not required for initial circuit editing but is required for a fuller engine/viewer reconstruction.
 
-Editing should initially be limited to structures whose encoding and runtime preparation are understood.
+## 10. Controlled waypoint editing and WHDLoad round-trip
 
-## WHDLoad development route
+Once the logical model is integrated, perform a deliberately small test edit rather than immediately writing arbitrary new circuits.
 
-Once circuit data can be edited safely, WHDLoad remains the preferred development/testing route.
+Recommended first experiment:
 
-Modified resources may recompress to different packed sizes, making direct in-place ADF replacement unreliable.
+1. alter one non-critical ordinary waypoint coordinate in decoded logical space;
+2. re-encode that six-byte record with XOR `$FF`;
+3. inject/load it through a development WHDLoad path;
+4. confirm the game performs its normal pre-race decode;
+5. verify the modified point appears in live runtime memory and affects AI/projection as predicted;
+6. restore the original and repeat with one safe relative link change.
 
-The existing slave already intercepts the game's sector loader.
+This will prove the full authoring → stored bytes → runtime decode → game-consumer round trip.
 
-A development version can therefore redirect selected circuit resources to external files or copy editor-produced data into the game's expected runtime buffers.
+## 11. Next viewer/editor release
 
-This allows rapid testing before solving original-format disk repacking.
+The next implementation milestone should be a **decoded topology-capable waypoint inspector/editor**, not yet a full ADF compiler.
 
-## Later work
+Recommended scope:
 
-After the circuit, route and pit systems are understood sufficiently for trustworthy editing, later research can cover:
+- replace v0.6 stored/raw waypoint semantics with an explicit stored + decoded model;
+- remove `link + 13` candidate logic;
+- remove authoritative use of affine/auto-fit route placement;
+- show decoded progress and independent flag bit;
+- show real signed link displacement and target record;
+- validate graph links and route boundaries;
+- display Routes A/B/C distinctly;
+- support logical edits with undo and validation;
+- allow controlled export of edited waypoint data/JSON;
+- keep direct ADF write-back behind an experimental gate until the sentinel/count tests and WHDLoad round-trip are complete.
 
-- original per-circuit palettes;
-- car BOB resources and animation;
-- car/player colour handling;
-- editable surface/recovery maps;
-- original-format recompression/repacking;
-- race-engine isolation;
-- assessment of possible AGA/display expansion.
+## 12. Full circuit compiler / ADF writer
 
-These are lower priority than establishing a complete, faithful circuit model.
+A production writer remains a later stage. It must eventually coordinate:
+
+- route record allocation and descriptor pointers/counts;
+- background artwork;
+- occlusion map;
+- 2bpp surface map;
+- recovery/heading field;
+- palette data;
+- pit/service structures;
+- resource packing/allocation;
+- File Imploder-compatible output or an alternative WHDLoad development resource path;
+- validation that generated circuits load and race correctly.
+
+Do not design this around the old v0.6 waypoint projection or the superseded `NEG / +13` model.
