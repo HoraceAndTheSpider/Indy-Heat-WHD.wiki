@@ -4,191 +4,201 @@ This page records the stable disk, executable, circuit-resource and race-setup m
 
 ## Disk and compression
 
-The retail source image is a standard 901,120-byte Amiga DD ADF. The game uses the disk primarily as a raw-sector resource store rather than as a conventional file-oriented AmigaDOS installation.
+The retail source is a standard 901,120-byte Amiga DD `Disk.1` image.
 
-The existing WHDLoad slave confirms the sector-based loading model: the replacement loader converts sector/count values into byte offset/length and loads from `Disk.1`.
+The game primarily uses raw sectors as a compressed resource store.
 
-The disk contains approximately 96 recognised File Imploder-compatible compressed blocks, including `EDAM` / `IMP!` family signatures.
+Approximately 96 File Imploder-compatible blocks have been identified, including `EDAM` / `IMP!` family formats.
 
-The main packed program block begins at disk offset:
+The main packed executable begins at:
 
 ```text
-$002C00
+disk offset $002C00
 ```
 
-Its decompressed length is:
+and expands to:
 
 ```text
 $1206A bytes
 ```
 
-The boot process copies the decompressed main image to runtime base `$1000`, so for addresses within that image:
+The boot process copies this image to runtime address `$1000`.
+
+Therefore:
 
 ```text
 runtime address = main-file offset + $1000
 main-file offset = runtime address - $1000
 ```
 
-## Main hand-off and startup
+## Main startup
 
-Runtime `$1050` contains an explicit jump:
+Runtime `$1050` contains:
 
 ```asm
 JMP $00006230
 ```
 
-A cold-start emulator capture at the first execution of `$6230` proves that this is genuine startup code. The beginning is:
+Cold-start debugging confirms `$6230` is real initial game startup code.
+
+It begins approximately:
 
 ```asm
-$6230  LEA     $0000E590,A6
-$6236  LEA     $4AD6(A6),A7    ; A7 -> $13066
+$6230  LEA $0000E590,A6
+$6236  LEA $4AD6(A6),A7
 ```
 
-The startup block then performs a series of initialisation calls. The early sequence includes:
+The early initialisation sequence includes calls to:
 
 ```text
-$627A -> $6E5A
-$627E -> $4AEC
-$6282 -> $9C6A
-$6286 -> $B9F0
-$628A -> $CD66
-$628E -> $C76A
-$6292 -> $9DF6
-$6296 -> $B642
-$629A -> $8DF4
-$629E -> $716C
-$62A2 -> $D14A
+$6E5A
+$4AEC
+$9C6A
+$B9F0
+$CD66
+$C76A
+$9DF6
+$B642
+$8DF4
+$716C
+$D14A
 ```
 
-The first routine at `$6E5A` has been decoded sufficiently to identify it as main-image allocator/relocation setup rather than waypoint processing. It walks eight 10-byte structures around runtime `$1000` using `$1306A`, the end of the loaded main image, and initialises memory-management state.
+The first routine, `$6E5A`, is allocator/relocation setup rather than waypoint processing.
 
-Later memory-management code deliberately reuses and overwrites the former startup area around `$6230`. This explains why inspecting `$6230` during an active race can show data or allocator structures rather than its original startup instructions.
+The startup area around `$6230` is later deliberately reused by the game's memory manager, so race-time contents at that address do not represent the original startup instructions.
 
 ## Waypoint decode timing
 
-Controlled emulator captures now bracket the in-place waypoint conversion.
+Live debugging brackets the waypoint conversion.
 
-At the **first execution of `$6230`**, the Illinois waypoint block at `$1F96` is still in its stored representation:
-
-```text
-00 3E FF 1C FF F9 ...
-```
-
-The same stored bytes are still present at the following early-startup boundaries:
+At first execution of `$6230`, Illinois `$1F96` remains stored:
 
 ```text
-PC=$6292   before $9DF6
-PC=$6296   after $9DF6
-PC=$62A2   after $B642 / $8DF4 / $716C, before $D14A
-PC=$62A8   after $D14A
+00 3E FF 1C FF F9
 ```
 
-By the **first execution of track setup at `$58A6`**, after the menu and before the circuit appears, the same data is already decoded:
+It is still stored after the early startup calls through `$D14A`.
+
+By first execution of track setup at runtime `$58A6`, after the menu but before the circuit appears, the same record is:
 
 ```text
-FF C1 00 E3 00 06 ...
+FF C1 00 E3 00 06
 ```
 
-Therefore the waypoint conversion occurs during ordinary game-side pre-race preparation after the initial startup sequence and before track setup. It is not part of `$58A6` itself.
-
-The conversion is an exact bytewise complement for ordinary waypoint records:
+Thus ordinary waypoint records are converted during normal game-side pre-race preparation:
 
 ```text
-runtime_byte = stored_byte XOR $FF
+startup/menu        stored representation
+        ↓
+pre-race preparation
+        ↓
+track setup $58A6   decoded representation
 ```
+
+The conversion is:
+
+```text
+decoded_byte = stored_byte XOR $FF
+```
+
+The exact routine performing the complement has not yet been located.
 
 ## Copylock separation
 
-Copylock should not be treated as a circuit-format mechanism.
+Copylock handling is separate from circuit interpretation.
 
-The WHDLoad slave patches the game's Copylock path separately (`patch_main` at the game address corresponding to `$9918`) and emulates the expected result/register behaviour. The live waypoint timing above places the route conversion in ordinary pre-race processing rather than in the WHDLoad hand-off or the early startup routines tested so far.
+The WHDLoad slave patches/emulates the protection path independently.
 
-No circuit editor logic should depend on Copylock behaviour.
+Current circuit/editor logic must not depend on Copylock.
 
 ## Resource directory
 
-The decompressed main image contains a sequential resource directory at approximately main-file offset:
+The decompressed main image contains a sequential resource directory around:
 
 ```text
-$3C6A
+main offset $3C6A
 ```
 
-The current retail-build entry size is 22 bytes:
+Entry size is 22 bytes:
 
 ```text
 +00.w  resource ID
 +02.w  first disk sector
 +04.w  sector count
 +06.l  decompressed size
-+0A.l  read / packed-allocation field
-+0E.l  runtime pointer / state field
-+12.l  allocation-size field
++0A.l  read / packed allocation
++0E.l  runtime pointer/state
++12.l  allocation size
 ```
 
-The table begins at resource ID 0 and proceeds sequentially. The HTML5 tool uses the known location for the retail build but also validates/searches for a sane sequential table.
+The retail table begins at ID 0 and proceeds sequentially.
 
-## Circuit resource groups
+## Circuit resources
 
-Each circuit uses four principal resources.
+Each normal circuit uses four principal resources.
 
-### Background — group +0
+### +0 — Background artwork
 
 ```text
-size: $C800
-format: 320 × 256 × 5 bitplanes
+size    $C800
+format  320 × 256 × 5 bitplanes
 ```
 
-This is the main circuit artwork. The existing viewer currently uses a diagnostic index/greyscale presentation because the original 32-colour palette source has not yet been integrated.
+The original Illinois ILBM confirms all five bitplanes can be active and the image is genuinely 32-index.
 
-### Foreground / occlusion — group +1
+### +1 — Foreground / occlusion
 
 ```text
-size: $2800 or $2804
-format: 320 × 256 × 1bpp
+size    $2800 or $2804
+format  320 × 256 × 1bpp
 ```
 
-This is the full-resolution foreground/behind-scenery mask used by the BOB/blitter drawing path. It allows cars to pass visually behind bridges, gantries, walls and other foreground scenery.
+This is sampled by the BOB/blitter rendering path so cars can appear behind bridges, gantries, walls and other scenery.
 
-For `$2804` resources the bitmap begins at **byte 0** and occupies the first `$2800` bytes. The additional four bytes are trailing data. Do not skip four bytes at the front.
-
-### Surface map — group +2
+For `$2804` versions:
 
 ```text
-size: $1180
-format: 160 × 112 × 2bpp
-coverage: 320 × 224 gameplay space at 2 × 2 screen pixels per cell
+bitmap = bytes 0 .. $27FF
+extra four bytes = trailing data
 ```
 
-The code distinguishes four classes:
+### +2 — Surface map
+
+```text
+size      $1180
+format    160 × 112 × 2bpp
+coverage  320 × 224 at 2 × 2 pixels/cell
+```
+
+Current classes:
 
 ```text
 0 = ordinary / no special response
-1 = collision / edge correction; invokes the recovery field
-2 = stronger slowdown; approximately speed -= speed >> 5, response 36
-3 = weaker slowdown; approximately speed -= speed >> 6, response 20
+1 = collision / edge correction; uses recovery field
+2 = stronger slowdown, approximately speed -= speed >> 5
+3 = weaker slowdown, approximately speed -= speed >> 6
 ```
 
-### Recovery / heading field — group +3
+### +3 — Recovery / heading field
 
 ```text
-size: $0460
-format: 40 × 28 bytes
-coverage: one byte per 8 × 8 gameplay block
+size      $0460
+format    40 × 28 bytes
+coverage  one byte per 8 × 8 gameplay block
 ```
 
-The game indexes it approximately as:
+Lookup is approximately:
 
 ```text
 index = (x >> 3) + (y >> 3) * 40
 ```
 
-It supplies the corrective heading/direction used by the class-1 surface response.
+It supplies the corrective direction used by surface class 1.
 
-## Circuit resource-base mapping
+## Circuit resource mapping
 
-Race descriptors provide the authoritative relationship between a race and its resource group. The ten principal circuits map as follows:
-
-| Circuit | Base resource ID |
+| Circuit | Base |
 |---|---:|
 | Illinois | `$39` |
 | Indianapolis | `$4D` |
@@ -201,11 +211,34 @@ Race descriptors provide the authoritative relationship between a race and its r
 | North California | `$62` |
 | Kentucky | `$66` |
 
-Do not pair race records to circuit artwork by ordinal list position.
+The final Indianapolis event reuses `$4D–$50`.
+
+Race descriptors provide the authoritative relationship. Never pair artwork and race records merely by array order.
+
+## Original track palette
+
+The verified Illinois `r1.iff` supplies this exact Amiga 12-bit palette:
+
+```text
+00 $888   01 $000   02 $FDC   03 $FFF
+04 $333   05 $666   06 $999   07 $CCC
+08 $954   09 $F81   10 $FA6   11 $FFA
+12 $449   13 $77B   14 $66C   15 $88F
+16 $AAF   17 $CCF   18 $F99   19 $FCA
+20 $C74   21 $CB2   22 $C90   23 $DD0
+24 $080   25 $1B0   26 $6D0   27 $9F0
+28 $900   29 $C00   30 $B33   31 $F00
+```
+
+The editor uses this palette as the verified original-colour rendering reference.
+
+It also scans the decrunched main image and decompressed resources for the exact 64-byte `$0RGB` signature.
+
+What remains unresolved is the original program-side palette source/load mechanism and whether any circuits alter this common palette.
 
 ## Race descriptor table
 
-The race/event descriptor table begins at approximately:
+Race descriptors begin around:
 
 ```text
 main file  $4902
@@ -226,83 +259,73 @@ There are 11 `$82`-byte records:
 10. Kentucky
 11. Indianapolis again
 
-The first `$24` bytes contain three 12-byte waypoint descriptors:
+The first `$24` bytes contain three twelve-byte route descriptors:
 
 ```c
 struct WaypointDescriptor {
-    uint32_t start;      // +00 runtime pointer
-    uint32_t end;        // +04 runtime boundary pointer
-    uint16_t count;      // +08 stored span/count field
-    uint16_t meta;       // +0A, including runtime-updated max progress byte
-};
-
-struct CircuitRoutes {
-    WaypointDescriptor A; // +00
-    WaypointDescriptor B; // +0C
-    WaypointDescriptor C; // +18
+    uint32_t start;      // +00
+    uint32_t end;        // +04
+    uint16_t count;      // +08
+    uint16_t meta;       // +0A
 };
 ```
 
-For the principal descriptor ranges:
+Routes begin at:
+
+```text
+A = race +$00
+B = race +$0C
+C = race +$18
+```
+
+For the normal descriptor spans:
 
 ```text
 end - start == count * 6
 ```
 
-The race record also contains authoritative resource-directory pointers around `+$36`, `+$3A`, `+$3E` and `+$42`, together with circuit-local origin/orientation data around `+$62`, `+$66` and `+$6A`.
+The exact inclusive/exclusive meaning of count/end remains under investigation because consumers use `DBF`.
 
 ## Track setup
 
-The proven track-setup routine is:
+Track setup is:
 
 ```text
 main file  $48A6
 runtime    $58A6
 ```
 
-It receives the current race descriptor, loads the three track-support resources from descriptor offsets `+$3A`, `+$3E` and `+$42`, then calls runtime `$1080` with the race descriptor.
-
-The known caller is:
+Its known caller is:
 
 ```text
 main file  $55AC
 runtime    $65AC
 ```
 
-Immediately before the call, the current race pointer is loaded from `A6+$3DD6`.
+By the time `$58A6` begins, waypoint data is already decoded.
 
-The surrounding pre-race sequence includes calls corresponding to runtime addresses approximately:
-
-```text
-$BA4E
-$B5B8
-$7202
-$B6D8
-$BB1A
-$B744
-$58A6   ; track setup
-$66B2
-```
-
-The waypoint block is already decoded when `$58A6` begins.
+The setup loads track-support resources and calls runtime `$1080` with the race descriptor.
 
 ## Route setup at `$1080`
 
-Runtime `$1080` processes the three route descriptors in turn. Its helper:
+`$1080` visits the three route descriptors.
+
+For each it:
 
 - reads descriptor `+8.w`;
-- reads the route start pointer from `+0.l`;
-- advances in six-byte records;
+- reads the route start pointer;
+- scans six-byte records;
 - reads `point[2] & $7F`;
-- records the maximum low-seven-bit progress value into descriptor byte `+10`.
+- determines the route's maximum logical sequence/progress;
+- stores that maximum into descriptor metadata around byte `+10`.
 
-This is direct evidence that waypoint byte `+2` carries route/race-progress metadata.
+This is direct evidence that byte `+2` is logical race-progress data rather than waypoint identity or heading.
 
-## World/local to screen/surface projection
+## World/local projection
 
-Runtime `$B082` (main-file offset approximately `$A082`) is a code-proven projection routine used before the 2bpp surface-map lookup.
+Runtime `$B082`, approximately main offset `$A082`, is a code-proven world/local-to-surface projection routine.
 
-Its arithmetic is perspective-like rather than affine. In outline it:
+Its core arithmetic is perspective-like rather than a simple scale:
 
 ```asm
 ASR.L   #10,D0
@@ -321,36 +344,50 @@ NEG.W   D1
 ADDI.W  #$80,D1
 ```
 
-This is why the old fixed-scale waypoint overlays could never be made fully correct by tweaking scale, origin or mirror controls.
+This invalidates the old `X×2 / Y+128` overlay.
 
-Using the code-derived interpretation, projected route positions were previously shown to land on class-0 drivable surface for roughly 94–100% of points depending on circuit, which is strong objective validation of the coordinate model.
+The code-derived projection has previously placed approximately 94–100% of route points on ordinary/drivable surface depending on circuit.
 
-## Car/race-local coordinate preparation
+The current editor uses the code-derived mapping as its normal presentation and hides manual comparison controls under research diagnostics.
 
-Before nearest-waypoint processing, car coordinates are converted into the same circuit-local coordinate system used by route searching. The established logic includes:
+The exact caller-side wrapper/input preparation for rendering authored waypoint coordinates remains worth completing.
+
+## Circuit-local car coordinates
+
+Before nearest-waypoint searching, car coordinates are adjusted by race data:
 
 ```asm
 MOVE.L  $68(car),D0
 TST.W   $6A(race)
-BPL.S   .x_ok
+BPL.S   .normal_x
 NEG.L   D0
-.x_ok:
+.normal_x:
 ADD.L   $62(race),D0
-...
+
 MOVE.L  $6C(car),D0
 ADD.L   $66(race),D0
 ```
 
-Therefore race `+$62` and `+$66` participate in circuit-local origin handling and `+$6A` participates in X/orientation treatment. It must not be reduced to a simple bitmap screen-flip flag.
-
-## Implications for tools
-
-The next viewer/editor implementation should keep three distinct representations:
+Therefore:
 
 ```text
-1. Stored main-image bytes        — exact source provenance
-2. Decoded logical/runtime fields — what normal race/AI code consumes
-3. Screen/surface projection      — presentation derived through game-equivalent projection
+race +$62 = X/local origin component
+race +$66 = Y/local origin component
+race +$6A = orientation-related X treatment
 ```
 
-Do not merge these layers. In particular, editing should be performed against decoded logical values and encoded back to stored bytes only at the export boundary.
+`+$6A` must not be reduced to a direct bitmap flip.
+
+## Tool representation
+
+The editor should continue to preserve three distinct layers:
+
+```text
+1. Stored source bytes
+2. Decoded logical/runtime values
+3. Screen/editor projection
+```
+
+Editing occurs in decoded logical space.
+
+Re-encoding to complemented storage bytes happens at the write/export boundary.
