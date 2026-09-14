@@ -7,7 +7,9 @@ The aim is to document what the game stores, how the 68000 code uses it, and wha
 ## Core pages
 
 - [[Track Data and Runtime Setup]] — disk/resource structure, circuit resource groups, foreground mask, surface map, collision-recovery field and coordinate projection.
-- [[Waypoint, AI and Car Behaviour]] — waypoint records, route A/B/C behaviour, sequence/lap progress, AI Turbo markers, route links, pits and car behaviour.
+- [[Race, Car and Pit Runtime Structures]] — the canonical offset-level maps for the `$82` race record, `$124` car records, pit/service records and separate AI/controller state.
+- [[Waypoint, AI and Car Behaviour]] — waypoint records, route A/B/C behaviour, sequence/lap progress, AI Turbo markers, route links and service behaviour.
+- [[Race Presentation and Graphics Resources]] — flag man, pit-crew/PIT-sign graphics, object/frame-bank structure and the continuing car/lap-number graphics search.
 - [[Circuit Editor Operations]] — how to use the current editor modes and editing controls. This page cross-references the technical findings rather than duplicating them.
 - [[Further Investigation]] — the single ledger for unresolved reverse-engineering work.
 
@@ -34,4 +36,15 @@ background   320×256, 5 bitplanes   artwork
 +3            40×28, 8-bit          collision-recovery direction at 8×8 pixels per cell
 ```
 
-Waypoint and race-control data are separate structures in the decompressed main game image. See the two technical pages above for the proven layouts and behaviour.
+Waypoint, race-control, car, pit and presentation-object data are separate structures in the decompressed main game image. See the structure and presentation pages above for the current proved layouts.
+
+## Current editor-facing foundation
+
+The editor already has stable editing support for:
+
+- Waypoints;
+- Surface;
+- Foreground;
+- Recovery directions.
+
+The next presentation/editor strand is intentionally being held until its supporting race furniture and graphics are sufficiently decoded. Grid geometry and flag-man placement are now structurally understood; pit crew graphics are identified; racing-car and lap-number graphics remain under investigation.

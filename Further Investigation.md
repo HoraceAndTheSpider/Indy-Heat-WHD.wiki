@@ -2,49 +2,77 @@
 
 This is the **single** wiki page for unresolved reverse-engineering work. Closed findings belong on the relevant technical page and should be removed from this ledger rather than repeated here.
 
-The collision-recovery `+3` field is no longer an open interpretation item: its class-1 surface gate, 40×28 indexing and 256-step angle convention are now documented in [[Track Data and Runtime Setup]].
+The starting-grid structure, pit-block ownership, logical pit-slot mapping, flag-man position and the pit-crew/flag-man graphics banks are no longer open interpretation items. Their current findings are documented in [[Race, Car and Pit Runtime Structures]] and [[Race Presentation and Graphics Resources]].
 
-## Priority 1 — start grid and race ordering
+## Priority 1 — finish pit/service record semantics
 
-Trace the pre-race writes that initialise each car's position and heading.
+The circuit owns four exact `$16` pit records through `race+$32.l`, one per logical car index.
 
-Resolve separately:
+Still resolve:
 
-- the circuit-specific grid-slot geometry;
-- the number/order of stored or generated slots;
-- the rule assigning the four cars to those slots;
-- any relationship between the grid and the race `+$62/+$66/+$6A` coordinate/orientation fields.
+- exact gameplay role of pit `+$08/+0C`, the secondary projected world/local coordinate pair;
+- exact meaning of pit `+$14`, the binary graphics/animation selector;
+- any relationship between those fields and approach, stopping, service, departure or pit-side orientation;
+- the precise human and AI consumers if more than one service controller path is involved.
 
-Do not infer starting order merely from record order without tracing the assignment code.
+A small live-memory test is acceptable here if static code cannot distinguish the remaining alternatives. Any requested test should specify one address/field, read/write/freeze type and the expected observable difference.
 
-## Priority 2 — pit/service slot records
+## Priority 2 — finish the `$124` car record
 
-Four circuit-specific service-slot records, approximately 22 bytes each, are already established.
+The car record size, physical bases, literal tags, logical index, Turbo inventory and grid coordinates are established.
 
-Complete the field map and prove:
+Continue resolving the remaining fields in-place, especially:
 
-- each world/local target coordinate;
-- each direct screen/service-position coordinate;
-- any animation/state fields;
-- slot index → car/team mapping;
-- the precise human and AI consumers.
+- the structured `$16`-stride family through the upper half of the record;
+- exact mapping of the shop/upgrade categories to the remaining stride fields;
+- presentation/HUD-related candidates around `+$50..+$5C`;
+- semantics of `car+$26`, including why value `$000D` suppresses Route-C substitution.
 
-Also close the remaining Route-C service questions:
+Keep the `$124` car record separate from A5-relative AI/controller state.
 
-- exact semantics of the second service/depletion meter;
-- why car state `+$26 == $000D` suppresses Route-C substitution.
+## Priority 3 — racing-car graphics
 
-## Priority 3 — start/finish presentation furniture
+The graphics search is now constrained but incomplete.
 
-Trace the creation/draw setup for track-specific race furniture around the start/finish area:
+Established:
 
-- lap counter position;
-- flag-waver position;
-- relationship, if any, to the start grid or race descriptor fields.
+- resource `$08` is the 64-frame pit-crew/PIT-sign bank;
+- resource `$0F` is the 36-frame flag-man bank;
+- resource `$06` is not a plausible complete car bank;
+- resource `$07` is not the lap-digit bank;
+- resource `$10` is an exact 44-frame, 5-plane self-describing bank;
+- resource `$11` has the same decompressed size/frame count as `$10` and appears paired.
 
-Keep these separate from lap-validation logic, which is already based on waypoint Sequence/progress.
+Next:
 
-## Priority 4 — fixed HUD layout
+- complete visual extraction of `$10/$11`;
+- trace `car+$20/+28/+2C` and the race object draw path to identify the actual car graphics without relying only on appearance;
+- identify per-car palette/variant selection and frame-to-heading mapping.
+
+Do not start grid/car editor rendering until this is stable enough to reproduce the in-game cars accurately.
+
+## Priority 4 — lap-number graphics and lap-counter placement
+
+Resource `$07` has been eliminated as the simple `0-9 + extra` digit bank.
+
+Trace the lap-counter draw routine to identify:
+
+- the number/glyph resource;
+- frame/glyph encoding;
+- circuit-specific versus global screen coordinates;
+- whether the display uses individual digit objects or a precomposed counter bank.
+
+This should be completed before adding movable lap-counter furniture to the editor.
+
+## Priority 5 — second service meter and Route-C exception
+
+Close the remaining service-state questions:
+
+- exact player-facing semantic of A5 `+$2D2`;
+- why `car+$26 == $000D` suppresses Route-C substitution;
+- whether either is directly represented by a HUD graphic or indicator.
+
+## Priority 6 — fixed HUD layout
 
 Locate the global screen coordinates and draw routines for:
 
@@ -54,22 +82,22 @@ Locate the global screen coordinates and draw routines for:
 
 These appear visually fixed across circuits and should be treated as **global HUD layout** unless code proves a track-specific dependency.
 
-Long-term editor support can then expose these coordinates separately from circuit furniture.
+Long-term editor support can expose these separately from circuit furniture.
 
-## Priority 5 — Route A/B strategy
+## Priority 7 — Route A/B strategy
 
 A and B are established as alternative normal AI racing lines. Complete the exact conditions that cause the AI to choose or swap between them, including any traffic, avoidance, randomness or state-dependent behaviour.
 
 Do not reopen Route C or the AI Turbo-marker interpretation unless contradictory code/runtime evidence appears.
 
-## Priority 6 — remaining packaging / game injection work
+## Priority 8 — game injection / rebuild
 
 The browser editor can modify decompressed resources, but the retail ADF still requires a safe game-side injection or rebuild route.
 
 Continue with:
 
 - WHDLoad development loading of edited external resources;
-- validation of edited Surface/Foreground/Recovery data in-game;
+- validation of edited Surface/Foreground/Recovery and later race-furniture data in-game;
 - eventual File Imploder recompression / ADF rebuilding if original-format output is required.
 
 ## Research discipline

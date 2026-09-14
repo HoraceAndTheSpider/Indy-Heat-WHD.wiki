@@ -188,14 +188,14 @@ The background is the associated `base+0` `$C800` resource.
 
 ## Race/event descriptor table
 
-The race descriptor table begins at approximately:
+The retail race descriptor table begins at:
 
 ```text
 main    $4902
 runtime $5902
 ```
 
-Record size is approximately `$82` bytes. There are 11 race/event records because Indianapolis is used twice in the event sequence.
+Record size is exactly `$82` bytes. There are 11 race/event records because Indianapolis is used twice in the event sequence.
 
 The event order is:
 
@@ -211,13 +211,13 @@ The event order is:
 10. Kentucky
 11. Indianapolis again
 
-The race record contains resource-directory pointers around `+$36`, `+$3A`, `+$3E` and `+$42`; these are the authoritative association between a race record and its circuit resource group.
+The race record contains code-proven resource-directory pointers at `+$36`, `+$3A`, `+$3E` and `+$42`; these are the authoritative association between a race record and its circuit resource group.
 
-The first `$24` bytes contain the three waypoint descriptors documented in [[Waypoint, AI and Car Behaviour]].
+The first `$24` bytes contain the three waypoint descriptors documented in [[Waypoint, AI and Car Behaviour]]. The full `$82` record — including the corrected `+$32.l` pit/service-block pointer, flag-man coordinates and all currently unknown fields — is documented in [[Race, Car and Pit Runtime Structures]].
 
 ## Race-local coordinate fields
 
-The race record also carries coordinate/orientation fields used when converting car state into race-local coordinates:
+The race record also carries coordinate/orientation fields used when converting car state into race-local coordinates. These fields now form part of the complete structure map in [[Race, Car and Pit Runtime Structures]]:
 
 ```text
 race +$62.l  X / local origin
@@ -252,3 +252,8 @@ recovery        40×28, 8×8 gameplay pixels per byte
 ```
 
 Surface and recovery are related at runtime but remain separate resources. Changing a surface cell does not automatically rewrite the recovery byte, and changing a recovery byte does not change which surface cells invoke it.
+
+
+## Race object graphics
+
+Race presentation objects such as the flag man and pit crew are not part of the four per-circuit bitmap/support resources. They are separate self-describing object/frame banks referenced through runtime object descriptors. Their decoded formats and current resource identifications are documented in [[Race Presentation and Graphics Resources]].
