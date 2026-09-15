@@ -234,20 +234,29 @@ Source values are therefore:
 3  visible colour 3
 ```
 
-The game supplies upper display-palette bits during drawing so that the same two-plane artwork can represent four differently coloured cars.
+The game supplies upper display-palette bits during drawing so that the same two-plane artwork can represent four differently coloured cars. The two source bits are **not** simply mapped to three consecutive colours in the selected four-colour bank. The proved mapping is:
 
-The code-proven selector groups are:
+```text
+source 0 -> transparent
+source 1 -> display palette $01 = $000 black (tyres / dark outline)
+source 2 -> selected four-colour bank + 2
+source 3 -> selected four-colour bank + 3
+```
+
+The colour-control table at main `+$36FC` contains twelve blitter control words arranged as three upper display planes × four car selectors. `$0FCA` performs the normal masked source copy; `$0B0A` preserves the destination outside the mask but clears that plane inside it. The resulting three upper palette bits for selectors 0..3 are `111,001,101,011`, selecting four-colour groups 7,1,5,3 respectively. Crucially, those upper bits are copied from source bit 1, so source value 1 leaves all upper bits clear and remains palette index 1 (black).
+
+The resulting visible colour sets are therefore:
 
 | Car selector | Display group | Visible palette indices |
 |---:|---|---|
-| 0 | red | `$1D,$1E,$1F` |
-| 1 | grey | `$05,$06,$07` |
-| 2 | ochre/yellow | `$15,$16,$17` |
-| 3 | blue | `$0D,$0E,$0F` |
+| 0 | red | `$01,$1E,$1F` |
+| 1 | grey | `$01,$06,$07` |
+| 2 | ochre/yellow | `$01,$16,$17` |
+| 3 | blue | `$01,$0E,$0F` |
 
-The zero value remains transparent.
+Source value 0 remains transparent.
 
-For editor rendering, do not create four separate extracted car banks. Decode `$38` once and apply the selected display group at render time.
+For editor rendering, do not create four separate extracted car banks. Decode `$38` once and apply this mapping at render time.
 
 ## Common runtime graphics descriptor table
 
