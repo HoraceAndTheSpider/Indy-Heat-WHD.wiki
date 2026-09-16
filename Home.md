@@ -145,6 +145,7 @@ The current app has **not yet been updated** to this package workflow. Closing t
 - [[Race, Car and Pit Runtime Structures]] — `$82` race records, event fields, grid/pits and selector state.
 - [[Race Presentation and Graphics Resources]] — racing cars, previews, regional map/marker and lap/status graphics.
 - [[WHDLoad Runtime Overrides and Custom Track Loading]] — current patches, playlist proof, custom-mode configuration and future virtual tracks.
+- [[Circuit Editor Operations]] — controls and behaviour of the editor as it exists today.
 - [[Editor and Track Package Workflow]] — intended user workflow, project ZIP and editor responsibilities.
 - [[Further Investigation]] — the single work plan for genuinely unresolved implementation/research.
 

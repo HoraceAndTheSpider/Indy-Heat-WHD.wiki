@@ -17,6 +17,22 @@ Git blob: c072bbacb3dd1d7ee5759e2ecdce2df7cca3cb61
 
 Although it is a standard-size ADF, the game treats it largely as a raw-sector resource store.
 
+
+Sector geometry is conventional Amiga DD:
+
+```text
+80 cylinders × 2 sides × 11 sectors × 512 bytes
+```
+
+The WHDLoad sector-loader wrapper converts the game's sector requests as:
+
+```text
+byte offset = sector * 512
+byte length = sector count * 512
+```
+
+Resource-directory sector fields are therefore sector numbers, not byte offsets.
+
 ## Main executable image
 
 The principal File Imploder block begins at:
@@ -36,6 +52,43 @@ main-image offset = runtime address - $1000
 ```
 
 This conversion is fundamental when comparing pointers stored in race records with offsets in the editor's decompressed `model.main` buffer.
+
+
+The main block has the additional proved File Imploder values:
+
+```text
+Imploder endOff    $8CBE
+packed frame size  $8CF0
+bootstrap read     $8E00 bytes
+staging address    $30600
+original decrunch  $30316
+```
+
+The sector-aligned `$8E00` bootstrap read is deliberately larger than the actual `$8CF0` Imploder frame.
+
+## File Imploder parser baseline
+
+The checked-in parser/decrunch implementation is `app/indyheat.js`; the full-disk regression is `app/test_node.js`.
+
+Recognised File Imploder magics are:
+
+```text
+IMP!  ATN!  BDPI  CHFI  Dupa  EDAM  FLT!  M.H.  PARA  RDC9
+```
+
+For a block at offset zero:
+
+```text
++00  4 bytes  magic
++04  long     decompressed output length
++08  long     endOff
+
+packedSize = endOff + $32
+```
+
+The current retail regression expects **96 discoverable Imploder blocks**. There are 108 resource-directory entries because entries can alias/re-use compressed blocks.
+
+Use the existing `explode()` / `makeDiskModel()` path rather than creating a new decruncher or locating known resources by raw magic scanning. Whole-disk scanning is diagnostic only; the resource directory is authoritative for known resource IDs.
 
 ## Resource directory
 

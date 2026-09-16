@@ -6,11 +6,36 @@ For positions and race setup see [[Race, Car and Pit Runtime Structures]]. For c
 
 ## Rendering model
 
-Race presentation uses planar bitmap objects/BOBs and the blitter path rather than treating all moving elements as hardware sprites.
+Race presentation uses planar bitmap objects/BOBs and the blitter path rather than treating all moving elements as Amiga hardware sprites.
 
-The established four-plane race-object record has a 12-byte header containing dimensions/origin/transparency/plane count. For four-plane race objects, header `+$08` is the transparent **source colour index**.
+### Standard headered race-object format
 
-Opaque stored 4-bit pixels map into the five-plane race display in four colour bands:
+Resources `$05–$0F` use a common self-describing object stream. Each frame begins with a 12-byte big-endian header:
+
+| Offset | Size | Meaning |
+|---:|---:|---|
+| `+$00` | word | width in pixels |
+| `+$02` | word | height in pixels |
+| `+$04` | word | horizontal origin/alignment |
+| `+$06` | word | vertical origin/alignment |
+| `+$08` | word | transparent **source-colour index** |
+| `+$0A` | word | plane count |
+
+Rows are word padded:
+
+```text
+row_bytes = ceil(width / 16) * 2
+```
+
+Pixel payload is **plane-major**: all rows of plane 0, then all rows of plane 1, and so on. The origin words should be retained as signed 16-bit values.
+
+For four-plane records, transparency is tested in source-colour space first. An opaque source pixel `s` maps to the five-plane race-display index:
+
+```text
+display = s + 4*((s >> 2) + 1)
+```
+
+Equivalent groups are:
 
 ```text
 source  0–3   -> display  4–7
@@ -19,7 +44,7 @@ source  8–11  -> display 20–23
 source 12–15  -> display 28–31
 ```
 
-Transparency is tested against the source index before this display mapping.
+Five-plane records already contain the final display index `0–31`.
 
 These rules are established and should not be re-inferred from screenshots.
 
@@ -56,6 +81,9 @@ Current strict whole-bank frame counts and semantic status:
 
 Do not identify the unresolved banks solely from frame count or loose visual resemblance.
 
+Resource `$05` is organised as four colour families of 76 frames. The last 12 frames within each family are the previously identified run-over/death/chalk-outline aftermath sequence.
+
+
 ## Flagman ground truth
 
 The user-supplied original `FlagMan.iff` established an exact renderer check. Resource `$0F`, frame 26 matches the supplied IFF at the proved placement/origin relationship.
@@ -77,36 +105,135 @@ The race record's `+$5C.w/+$5E.w` fields provide the screen position used by Rac
 
 ## Authentic racing cars — resource `$38`
 
-The normal racing-car graphics have been located in resource `$38` and should be used by the editor for grid/pit previews.
+Resource `$38` is the normal in-race car graphics bank. It is **not** encoded with the standard 12-byte BOB header above, which is why early generic-header scans did not identify it.
 
-Key current findings:
+### Load and metadata path
 
-- external frame table: 337 records / 336 drawable frames;
-- normal car graphics include 32 heading directions;
-- frames are grouped into three principal Y/depth size bands;
-- source graphics are two-plane and are recoloured/combined by runtime logic rather than being four independent fully coloured car banks;
-- representative 32-heading bands include frames 40–71, 152–183 and 264–295.
+Race initialisation around main `+$362A` / runtime `$462A` explicitly loads resource `$38`.
 
-This replaces the earlier unresolved “where are the cars?” question.
+Frame metadata is held separately in the decompressed main:
+
+```text
+metadata table  main +$2D30 / runtime $3D30
+record size     4 bytes
+records         337
+drawable        336
+final record    all-zero sentinel
+```
+
+Each metadata record is:
+
+```text
++0.b  width
++1.b  height
++2.b  X origin
++3.b  Y origin
+```
+
+### Pixel format
+
+Every drawable frame is at most 16 pixels wide and uses two source bitplanes with one 16-bit word per row per plane:
+
+```text
+frame bytes = height * 4
+
+plane 0 = height * 2 bytes
+plane 1 = height * 2 bytes
+```
+
+The 336 drawable records consume exactly `$32A8` bytes, exactly matching the decompressed resource size. The runtime loader creates the required mask/transparency information from the two source planes.
+
+### Heading and perspective selection
+
+The normal-car selector at main `+$9B22` / runtime `$AB22` reduces the 8-bit heading to 32 directions:
+
+```text
+direction = ((heading + 4) & $FF) >> 3
+```
+
+The game chooses one of three hand-drawn perspective/size bands from **screen Y**, not velocity:
+
+| Screen Y | Normal-car frames |
+|---|---:|
+| `Y < $38` | 40–71 |
+| `$38 <= Y < $7E` | 152–183 |
+| `Y >= $7E` | 264–295 |
+
+The bands are exactly 112 frames apart. Each 112-frame band is organised as:
+
+```text
+local  0..39
+local 40..71   normal 32-direction rotating car
+local 72..111
+```
+
+The outer 40+40 frames are additional car states whose exact gameplay selectors remain unnamed until their consumers are traced.
+
+### Runtime recolouring
+
+The two source planes yield source values 0–3. The runtime combines them with upper display-palette bits so one source bank produces all four car colours:
+
+```text
+source 0 -> transparent
+source 1 -> display $01 (black tyres/dark outline)
+source 2 -> selected colour group + 2
+source 3 -> selected colour group + 3
+```
+
+The colour-control table at main `+$36FC` contains twelve blitter-control words: three upper display planes × four car selectors. The resulting visible colour sets are:
+
+| Car selector | Colour family | Display indices |
+|---:|---|---|
+| 0 | red | `$01,$1E,$1F` |
+| 1 | grey | `$01,$06,$07` |
+| 2 | ochre/yellow | `$01,$16,$17` |
+| 3 | blue | `$01,$0E,$0F` |
+
+Decode `$38` once and apply this recolouring at render time; do not create four independent extracted car banks.
 
 ### Editor implication
 
-The current Race-mode editor still draws custom `drawCarFootprint()` polygons for grid and pit cars. Those are only temporary positional markers and are **not authentic game graphics**.
+The current Race-mode editor still draws custom `drawCarFootprint()` polygons for grid and pit cars. Those are temporary positional markers, not authentic game graphics.
 
 Finished Race mode should:
 
-1. decode the `$38` car table/bank;
-2. choose the correct depth/size band for the projected Y/location;
-3. map the 16-bit heading/orientation to the correct one of 32 directions;
-4. apply the real player/car recolour rule;
-5. draw the authentic frame at the calculated grid or pit position;
-6. allow the established foreground/occlusion path to be represented correctly where appropriate.
+1. decode `$38` and its external metadata table;
+2. select the perspective band from projected screen Y;
+3. map heading to one of 32 directions;
+4. apply the real car recolour rule;
+5. draw the authentic frame at the derived grid/pit position;
+6. retain foreground/occlusion interaction where appropriate.
 
 ## Pit crew and PIT board
 
 Resource `$05` supplies pit-crew graphics and `$08` supplies PIT-board attendants/presentation. The pit record contains both world/service coordinates and direct screen coordinates; these two coordinate classes should not be conflated.
 
 The editor currently uses a proved `$05` frame as a positional preview and `$08` for the pit board. Exact animation-state selection can be refined independently of the position editor.
+
+
+### Common graphics descriptors
+
+Many common race-object banks have compact 12-byte runtime descriptors beginning around main `+$3270`:
+
+```text
++0.l  loaded/runtime graphics pointer
++4.w  frame count
++6.l  resource-directory reference
++A.w  options/flags
+```
+
+Useful proved examples:
+
+| Main descriptor | Runtime | Resource | Frames |
+|---:|---:|---:|---:|
+| `+$327C` | `$427C` | `$08` PIT-board attendants | 64 |
+| `+$32C4` | `$42C4` | `$05` pit crew | 304 |
+| `+$32DC` | `$42DC` | `$15` glyph bank | 48 |
+| `+$3384` | `$4384` | `$0D` speedometer | 17 |
+| `+$3390` | `$4390` | `$0E` speedometer/pit status | 6 |
+| `+$339C` | `$439C` | `$0F` flagman | 36 |
+
+The editor does not need to emulate this descriptor system merely to render resources; the table is primarily useful when tracing in-game consumers.
 
 ## Damage, fire, smoke and out-of-fuel overlays
 
@@ -156,6 +283,9 @@ The final custom system therefore needs two separate concepts:
 - a renderer capable of displaying that arbitrary value at the track-local `+$24/+26` anchor.
 
 Until that renderer is replaced, playlist lap overrides should be treated as gameplay-proven but presentation-limited.
+
+
+Resource `$15` is a 48-frame alphanumeric/HUD/shop glyph bank and includes established decimal digit glyphs. It is a plausible source for an authentic arbitrary-total replacement renderer, but the final number-to-frame implementation still needs to be chosen and tested rather than assumed from appearance alone.
 
 ## Gasoline Alley circuit preview
 
@@ -243,6 +373,37 @@ A World map is particularly useful for mixed-continent playlists. Because the ar
 Resource `$0D` is the speedometer bank and `$0E` is associated with speedometer/pit-status presentation, but the remaining per-track speed/timer anchor fields are not yet sufficiently proved.
 
 Do not infer them merely from nearby unlabelled race-record words. Once traced, they belong in the reusable `trackNN_setup.bin` alongside the already proved total-laps anchor and map marker.
+
+## Front-end full-screen resources
+
+Three `$C800` resources which were once considered possible graphics atlases are now identified as front-end screens, not racing-car data:
+
+| Resource | Screen |
+|---:|---|
+| `$02` | title screen |
+| `$03` | credits screen |
+| `$04` | Gasoline Alley / shop / garage |
+
+They require their own correct front-end palette treatment if rendered. They are unrelated to the `$38` in-race car bank.
+
+## Editor graphics extraction policy
+
+The editor should derive required commercial artwork transiently from the user's original `Disk.1` rather than ship pre-ripped PNG assets:
+
+```text
+Disk.1
+  -> makeDiskModel()
+  -> decrunch main/resources
+  -> read verified race palette
+  -> standard BOB decoder for $05-$0F/$15/etc.
+  -> special $38 decoder using main+$2D30 metadata
+  -> transient canvas/RGBA/ImageBitmap
+  -> editor markers/previews
+```
+
+`indyheat_race_graphics.js` already covers the verified race palette and standard headered BOB path. Resource `$38` must use its special metadata-driven decoder rather than being forced through the standard frame-header parser.
+
+Review PNGs/IFFs are validation artefacts only; the finished editor should not depend on them.
 
 ## Foreground/occlusion interaction
 

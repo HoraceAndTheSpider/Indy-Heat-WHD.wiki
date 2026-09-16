@@ -152,38 +152,100 @@ This proves the playlist separation rule:
 
 ## Pit block
 
-`race+$32.l` points to four contiguous `$16`-byte pit records:
+`race+$32.l` points to four contiguous `$16`-byte pit/service records:
 
 ```text
-+00.l  service world X, 16.16
-+04.l  service world Y, 16.16
-+08.l  pit-board world X, 16.16
-+0C.l  pit-board world Y, 16.16
-+10.w  direct screen/service X
-+12.w  direct screen/service Y
-+14.w  slot/side/control word
+record size   $16
+record count  4
+block size    $58
 ```
 
-Block size: `$58`.
+Layout:
+
+```text
++00.l  primary service/approach world X, 16.16
++04.l  primary service/approach world Y, 16.16
++08.l  PIT-board world X, 16.16
++0C.l  PIT-board world Y, 16.16
++10.w  direct service/object screen X
++12.w  direct service/object screen Y
++14.w  pit animation/side/control word
+```
+
+These are deliberately **three different coordinate classes**. Do not collapse `+$00/+04`, `+$08/+0C` and `+$10/+12` into one generic “pit position”.
+
+The PIT-board attendant graphics are resource `$08`. The game projects pit `+$08/+0C` through the normal world/local-to-screen routine at runtime `$B082`; the resulting screen coordinate is used for the attendant object. Therefore the visible PIT-board marker is a representation of those world/local fields, not an independent screen-coordinate table.
+
+Human pit/service entry also checks speed; the known threshold is approximately `$0100` in the game's speed representation. Route-C diversion behaviour is described in [[Waypoint, AI and Car Behaviour]].
 
 ## Start/grid origin
 
-`+$62.l` and `+$66.l` define the 16.16 start-grid origin; `+$6A.w` controls orientation/mirroring.
+`+$62.l` and `+$66.l` define the 16.16 start-grid origin; `+$6A.w` controls the orientation/mirroring transform.
 
-Code-derived local car offsets:
+The game does **not** store four independent per-circuit start positions. It applies fixed local offsets to the shared track origin:
+
+| Slot | Local X | Local Y | Stored X | Stored Y |
+|---:|---:|---:|---:|---:|
+| 0 | -5.000 | -2.125 | `$FFFB0000` | `$FFFDE000` |
+| 1 | -5.000 | +2.125 | `$FFFB0000` | `$00022000` |
+| 2 | -13.000 | -2.125 | `$FFF30000` | `$FFFDE000` |
+| 3 | -13.000 | +2.125 | `$FFF30000` | `$00022000` |
+
+The proved transformation is:
 
 ```text
-(-5,  -2.125)
-(-5,  +2.125)
-(-13, -2.125)
-(-13, +2.125)
+localX = fixed slot X
+
+if race+$6A is negative:
+    localX = -localX
+
+worldX = race+$62 + localX
+worldY = race+$66 + fixed slot Y
 ```
 
-A negative orientation mirrors local X before adding the origin.
+The resulting world/local coordinates can then be projected through `$B082`.
+
+Editor consequence: edit/drag the **shared grid origin and orientation** while displaying all four derived cars. Do not silently invent four independent stored positions unless a future extended format explicitly chooses to do so.
 
 ## Flagman
 
-`+$5C.w` / `+$5E.w` are direct flagman screen coordinates. Authentic flagman graphics are in resource `$0F`.
+`+$5C.w` / `+$5E.w` are direct flagman screen/object coordinates. They are not world coordinates and are not passed through `$B082`.
+
+Authentic flagman graphics are in resource `$0F`; the initialisation path around main `+$A100` / runtime `$B100` copies the two race-record words directly into the race object.
+
+Retail positions are:
+
+| Track | X | Y |
+|---|---:|---:|
+| Illinois | 201 | 176 |
+| Indianapolis | 175 | 172 |
+| New Jersey | 195 | 88 |
+| West Canada | 191 | 102 |
+| South California | 83 | 201 |
+| East Canada | 269 | 119 |
+| Michigan | 215 | 209 |
+| Colorado | 49 | 174 |
+| North California | 159 | 199 |
+| Kentucky | 165 | 122 |
+
+The editor can therefore treat the flagman as a directly draggable screen object.
+
+## Coordinate classes
+
+The portable editor/runtime model must retain these distinctions:
+
+| Data | Stored representation | Display/consumer conversion |
+|---|---|---|
+| Start-grid origin | 16.16 world/local | derive four fixed slot offsets, then `$B082` |
+| Pit `+$00/+04` | 16.16 world/local | service/approach consumer |
+| Pit `+$08/+0C` | 16.16 world/local | `$B082`; drives PIT-board marker |
+| Pit `+$10/+12` | direct service/object words | direct consumer |
+| Flagman `+$5C/+5E` | direct screen/object words | none |
+| Total-laps anchor `+$24/+26` | direct presentation words | HUD draw routine applies its own small offset |
+| Map marker `+$4A/+4C` | direct Gasoline Alley presentation words | map/arrow draw path |
+| Waypoint X/Y | complemented six-byte route record | waypoint/world projection path |
+
+These should be different data types in the editor model, not merely differently coloured markers.
 
 ## Current `$68` development setup file
 

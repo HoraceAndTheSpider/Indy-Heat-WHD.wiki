@@ -50,7 +50,7 @@ Decoded runtime record:
 
 The editor must preserve this conversion exactly when writing a route record back to the main-image representation.
 
-## Progress/checkpoint byte
+## Progress/checkpoint byte and AI Turbo marker
 
 The game uses:
 
@@ -58,9 +58,18 @@ The game uses:
 progress = point[2] & $7F
 ```
 
-The low seven bits are therefore the logical progress/checkpoint sequence. Bit 7 is independent behavioural state/metadata and must be preserved separately until its full semantic meaning is proved.
+The low seven bits are the logical progress/checkpoint sequence. Physical waypoint index and logical progress value are not interchangeable; duplicate logical sequence values can legitimately occur.
 
-Physical waypoint index and logical progress value are not interchangeable. Duplicate logical sequence values can legitimately occur.
+Bit 7 is now **code-proven as the AI Turbo marker**. AI control logic tests that flag and can assert the same Turbo-use control consumed by the normal Turbo routine, subject to its internal cooldown/state checks. The Turbo consumer in turn verifies available Turbo count and decrements it on activation.
+
+The editor should therefore expose the byte as two independent authored values:
+
+```text
+low 7 bits   progress / checkpoint sequence
+bit 7        AI Turbo marker
+```
+
+Changing the Turbo marker must not alter the sequence value, and vice versa.
 
 ## Link field
 
@@ -76,9 +85,9 @@ Current code/runtime interpretation:
 
 - **Route A** — normal AI racing line.
 - **Route B** — alternate normal AI racing line.
-- **Route C** — used by CPU pit/service diversion; it also participates in the same route/progress machinery and should not be reduced to a decorative “pit line”.
+- **Route C** — AI pit/service diversion route; it still participates in the same route/progress machinery and should not be reduced to a decorative “pit line”.
 
-When the AI decides it needs service, route selection explicitly moves to the third route descriptor at race `+$18`.
+When the AI decides it requires service, route selection explicitly changes to the third route descriptor at race `+$18`. Fuel exhaustion is one code-proven service-request setter. A second service/condition trigger exists but its exact state name remains unresolved.
 
 This explains why A/B need not physically enter the pit lane on every track.
 
@@ -139,7 +148,9 @@ Each track has four `$16` pit records; their detailed layout is documented in [[
 
 The human player does not enter serviced state merely by touching pit geometry. A speed threshold also applies; service entry occurs only at approximately or below `$0100` in the game's speed representation.
 
-AI service requests are driven by at least fuel-like and condition/damage-like state. Route C provides the diversion path to service.
+AI service requests can divert the car to Route C. Fuel exhaustion is a proved trigger; a second condition/damage-like trigger remains to be named exactly. The per-car pit target data remains separate from the Route C route records.
+
+A still-unresolved special case suppresses Route-C selection when `car+$26 == $000D`; do not assign a friendly semantic to that state until its consumer is finished.
 
 ## Surface response and recovery
 

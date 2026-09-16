@@ -215,5 +215,7 @@ Only after the milestones above are stable:
 
 - variable championship length / relocated sentinel;
 - additional playlist metadata;
+- finish the exact second AI service trigger and the `car+$26 == $000D` Route-C suppression case;
+- trace the exact consumers/semantics of still-unresolved race-object banks such as `$09` and `$0C`, where useful;
 - original File Imploder recompression and ADF repacking;
 - broader presentation polish unrelated to custom-track correctness.
