@@ -119,86 +119,64 @@ indyheat_res4D_background.bin
 
 The final user-facing convention should be track-centric (`track01_background.bin`, etc.); resource IDs should remain an implementation detail.
 
-## Current compact race setup loader
+## WHDLoad implementation
 
-`patch_boot` currently calls `load_race_setups` before the main game patches are installed. The v1.2 source iterates all eleven `$82` race records at runtime `$5902` and looks for `$68` compact setup files.
+The development slave now contains enough custom runtime behaviour to deserve its own canonical page:
 
-The current `$68` format scatters selected values back into the original main image/race-linked pit blocks:
+[[WHDLoad Runtime Overrides and Custom Track Loading]]
 
-```text
-$00..$01  race+$28.w        lap count
-$02..$05  race+$5C/+5E     flagman screen X/Y
-$06..$09  race+$62.l        start/grid world X
-$0A..$0D  race+$66.l        start/grid world Y
-$0E..$0F  race+$6A.w        orientation/mirror
-$10..$67  four $16-byte pit records
-```
+That page documents:
 
-This mechanism is useful proof that small derived files can safely replace main-resident authored data. It should not be mistaken for the final package architecture: the duplicate Indianapolis event proves that lap count is event-specific and should not remain inseparably baked into a reusable physical-track setup.
+- `patch_boot` compact setup application;
+- patched sector loader behaviour;
+- the runtime-proven `$C800` background override;
+- the exact native event pointer/advance/sentinel code;
+- optional playlist insertion;
+- Track 11+ staging design.
+
+This page retains only the disk/resource-loader facts needed to understand those patches.
 
 ## `main.bin` versus derived files
 
-The browser editor currently edits waypoints directly in its decompressed `model.main` buffer and can export the complete `$1206A` modified main image. That export is valuable for reverse-engineering and byte comparison, but the intended normal user workflow is different.
+The browser editor edits some authored structures directly inside its decompressed `model.main` buffer and can export the complete `$1206A` modified image.
 
-The final model should be:
+That is a useful **Advanced/Research** artefact, not the intended normal deployment unit.
+
+The target model is:
 
 ```text
 Disk.1 supplies untouched original executable/resources
-track package supplies only authored overrides
-WHDLoad inserts those overrides into their proved destinations
+track package supplies authored overrides
+WHDLoad inserts those overrides into proved destinations
 ```
 
-Therefore `main.bin` should become an **Advanced/Research** export rather than the normal save/deployment mechanism.
+Main-resident structures such as routes and race setup therefore need compact standalone track components.
 
-Main-resident authored structures such as waypoints and race setup should have compact standalone BIN formats. Importing those files in the editor modifies the in-memory model and reparses it; WHDLoad applies equivalent data to the correct runtime structures.
+## Race record resource references
 
-## User-facing track IDs versus internal resource IDs
+The four longs at race offsets `+$36/+$3A/+$3E/+$42` point to the `+2.w` first-sector field in four consecutive resource-directory entries.
 
-The original resource IDs are not naturally numbered in championship order. Final project filenames should therefore use a user-facing track ID rather than `resXX` or race-record numbers.
+This directly links a `$82` race record to its +0/+1/+2/+3 physical track resources.
 
-The intended mapping is documented in [[Track Data and Runtime Setup]]. At runtime, the slave can derive or table-map the original resource/race structures internally; users should not have to know `$39`, `$4D`, or `$5902`.
+The user-facing mapping is documented in [[Track Data and Runtime Setup]].
 
-Where possible, the loader should derive names and mappings from data already present in the game rather than maintain duplicated human-readable name tables. Race names are present in the race records themselves, and resource pointers are present at race-record offsets `+$36`, `+$3A`, `+$3E`, `+$42`.
+## Native event progression
 
-## Optional playlist architecture
+The active event pointer is now code-proven; it is **not** an unresolved loader question.
 
-No separate native retail “playlist table” has yet been proved. The current evidence establishes eleven contiguous event/race records for ten physical tracks, but the exact original selector/advance routine remains open.
+The game keeps it at `A6+$3DD6`, starts at `$5902`, advances by `$82`, and terminates at the negative-word sentinel at `$5E98`.
 
-This does **not** block an external WHDLoad playlist feature.
+See [[Race, Car and Pit Runtime Structures]] for the code trace and [[WHDLoad Runtime Overrides and Custom Track Loading]] for playlist implications.
 
-The clean target architecture is:
+## Remaining loader work
 
-```text
-native event slot N
-        |
-        +-- no playlist --> original race record / original behaviour
-        |
-        +-- playlist --> resolve external track ID for slot N
-                              |
-                              +--> built-in track 01..10
-                              |      reuse its original track structures
-                              |
-                              +--> extra track 11+
-                                     apply external track package data
-```
+Still open:
 
-The correct implementation hook should be at, or immediately before, the point where the game has selected the active `$82` race record and begins track setup. Once that pointer/selector is proved, WHDLoad can redirect or populate the active track structures without requiring new permanent entries in the original 108-entry resource directory.
-
-### Mandatory fallback rule
-
-**Absence of `playlist.bin` must preserve the game's normal event sequence and event-local data.**
-
-This is more than a convenience rule. The retail data already demonstrates event-local variation: Indianapolis is event 2 and event 11, using the same physical resources but lap counts 8 and 12 respectively. A no-playlist run must preserve that distinction automatically.
-
-## Additional external components still to implement
-
-The current in-game proof is strongest for the background. The remaining final deployment path still needs:
-
-- post-decrunch replacement for +1 foreground/occlusion;
-- replacement for +2 surface data;
-- replacement for +3 recovery/heading data;
+- deterministic raw replacement for +1 foreground;
+- +2 surface replacement;
+- +3 recovery replacement;
 - standalone waypoint loading;
-- versioned reusable track setup separated from event-only overrides;
-- optional playlist resolution.
+- versioned reusable track setup;
+- Track 11+ resource staging.
 
 These are tracked only on [[Further Investigation]].

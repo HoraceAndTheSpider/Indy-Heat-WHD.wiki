@@ -1,21 +1,24 @@
 # Race, Car and Pit Runtime Structures
 
-This page documents the main `$82` race/event structure, the proved track/grid/pit fields and their editor/WHDLoad implications.
+This page documents the `$82` race/event structure, event selector state, track/grid/pit fields and their editor/WHDLoad implications.
 
-For circuit resources and event ordering see [[Track Data and Runtime Setup]]. For route records see [[Waypoint, AI and Car Behaviour]]. For visible race graphics see [[Race Presentation and Graphics Resources]].
+For physical resources and package organisation see [[Track Data and Runtime Setup]]. For route records see [[Waypoint, AI and Car Behaviour]]. For visible race graphics see [[Race Presentation and Graphics Resources]]. For slave implementation see [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
 ## Race/event table
 
-The retail game contains eleven records beginning at:
+The retail table is:
 
 ```text
-main image $4902
-runtime    $5902
-record size $82
+main image   $4902
+runtime      $5902
+record size  $82
 record count 11
+table end    $5E98
 ```
 
-Record order:
+The first word at `$5E98` is negative (`$FFFF`), forming the end sentinel used by the native progression code.
+
+## Retail event order
 
 ```text
 1  Illinois
@@ -31,72 +34,110 @@ Record order:
 11 Indianapolis
 ```
 
-The resource base linked by each record is:
+Physical Track IDs in the current editor/resource order are:
 
 ```text
-$39, $4D, $3D, $41, $45, $49, $5A, $5E, $62, $66, $4D
+01, 06, 02, 03, 04, 05, 07, 08, 09, 10, 06
 ```
 
-The repeated `$4D` is direct evidence that an event record and a physical track are distinct objects.
+## Native active-event pointer
+
+The active `$82` record pointer is stored at:
+
+```text
+A6+$3DD6
+```
+
+Code-proven selector/progression behaviour:
+
+```text
+$631C  MOVE.L #$5902,$3DD6(A6)     ; initialise
+$6364  LEA     $5902(PC),A0         ; alternate reset helper
+$6350  MOVE.L  A0,$3DD6(A6)
+
+$6508  advance routine
+        MOVEA.L $3DD6(A6),A0
+        TST.W   (A0)
+        BMI.S   $651A
+        ADDI.L  #$82,$3DD6(A6)
+        RTS
+
+$651A  MOVE.L #$5E98,$3DD6(A6)     ; force/end clamp
+        RTS
+```
+
+The transition path calls `$6508` from runtime `$63FE`.
+
+There is also a code-proven sentinel predicate at `$6524`, called from `$6402` and `$641E`, and a next-record test at `$63B8`:
+
+```text
+MOVEA.L $3DD6(A6),A0
+TST.W   $82(A0)
+```
+
+So the retail championship is a straightforward contiguous `$82` walk terminated by a negative first word.
+
+A separate native playlist table is not required and none has been found.
 
 ## Current field map
-
-The following offsets are sufficiently established for editor/runtime use:
 
 | Offset | Size | Meaning | Status |
 |---:|---:|---|---|
 | `+$00` | `$0C` | Route A descriptor | code/data proven |
 | `+$0C` | `$0C` | Route B descriptor | code/data proven |
 | `+$18` | `$0C` | Route C descriptor | code/data proven |
-| `+$28` | word | event lap count | code/editor proven |
-| `+$2A` | word | unresolved event/race field | open |
+| `+$28` | word | event lap count | code/data proven |
+| `+$2A` | word | displayed event/race ordinal | code/data proven |
 | `+$32` | long | pointer to four pit records | code/editor proven |
-| `+$36` | long | background resource-directory reference/pointer | data/code proven |
-| `+$3A` | long | +1 foreground resource reference | data/code proven |
-| `+$3E` | long | +2 surface resource reference | data/code proven |
-| `+$42` | long | +3 recovery resource reference | data/code proven |
+| `+$36` | long | background resource-directory sector-field pointer | data/code proven |
+| `+$3A` | long | +1 foreground resource sector-field pointer | data/code proven |
+| `+$3E` | long | +2 surface resource sector-field pointer | data/code proven |
+| `+$42` | long | +3 recovery resource sector-field pointer | data/code proven |
 | `+$5C` | word | flagman screen X | editor/runtime proven |
 | `+$5E` | word | flagman screen Y | editor/runtime proven |
 | `+$62` | long | start/grid world X, 16.16 | code/editor proven |
 | `+$66` | long | start/grid world Y, 16.16 | code/editor proven |
 | `+$6A` | word | start orientation/mirroring word | code/editor proven |
-| `+$70..+$81` | 18 bytes | display-name field in retail build | data-derived/editor parsed |
+| `+$70..+$81` | 18 bytes | display-name field | data/code proven |
 
-Bytes/words not listed here must not be assigned friendly semantics merely to make the editor appear complete.
+Unlisted fields remain unnamed until their consumers are proved.
 
-## Lap counts and repeated Indianapolis
+## `+$2A` is the race ordinal
 
-The event lap counts (`+$28.w`) are:
+This field was previously left unresolved. The consumer is now traced.
 
-| Event | Track | Laps |
-|---:|---|---:|
-| 1 | Illinois | 8 |
-| 2 | Indianapolis | 8 |
-| 3 | New Jersey | 10 |
-| 4 | West Canada | 10 |
-| 5 | South California | 11 |
-| 6 | East Canada | 10 |
-| 7 | Michigan | 9 |
-| 8 | Colorado | 10 |
-| 9 | North California | 11 |
-| 10 | Kentucky | 12 |
-| 11 | Indianapolis | 12 |
+Around runtime `$75BC`, the race-intro path:
 
-The second Indianapolis therefore cannot safely be modelled as “the same race record appears again”. It is a second **event configuration** which reuses the same physical track.
+1. loads the active event pointer from `A6+$3DD6`;
+2. reads `+$2A.w`;
+3. formats it into the race-intro presentation;
+4. loads the pointer again and reads `+$28.w` laps;
+5. then reads the display name from `+$70`.
 
-For future packaging, this is the reason lap count should remain event-level rather than be inseparably stored in a reusable Track 02 setup file.
+The retail values are exactly 1–11.
+
+Therefore `+$2A` is event/race identity/presentation state, not reusable physical-track data.
+
+## Indianapolis event 2 versus event 11
+
+The two `$82` records have been compared byte-for-byte.
+
+They differ only in:
+
+```text
++$28.w  laps          8 vs 12
++$2A.w  race ordinal  2 vs 11
+```
+
+Their entire physical-track body is otherwise identical, including all three route descriptors and all resource/pit/grid/name fields.
+
+This gives an unusually strong separation rule for playlist remapping:
+
+> Copy/reuse the source track body, but preserve the destination event's `+$28` and `+$2A` unless laps are explicitly overridden.
 
 ## Pit block
 
-`race+$32.l` points to four contiguous pit records.
-
-```text
-pit record size  $16
-record count     4
-block size       $58
-```
-
-Current field interpretation:
+`race+$32.l` points to four contiguous `$16`-byte pit records:
 
 ```text
 +00.l  service world X, 16.16
@@ -105,16 +146,16 @@ Current field interpretation:
 +0C.l  pit-board world Y, 16.16
 +10.w  direct screen/service X
 +12.w  direct screen/service Y
-+14.w  slot/side/control word (exact friendly semantic not fully named)
++14.w  slot/side/control word
 ```
 
-The world coordinates use the same projection family as other race positions. Direct screen coordinates are used by pit animation/presentation handling.
+Block size: `$58`.
 
 ## Start/grid origin
 
-`+$62.l` and `+$66.l` define the 16.16 start-grid origin. `+$6A.w` controls orientation/mirroring used when constructing the four starting car positions.
+`+$62.l` and `+$66.l` define the 16.16 start-grid origin; `+$6A.w` controls orientation/mirroring.
 
-The four code-derived local offsets are:
+Code-derived local car offsets:
 
 ```text
 (-5,  -2.125)
@@ -123,17 +164,15 @@ The four code-derived local offsets are:
 (-13, +2.125)
 ```
 
-A negative orientation mirrors local X before the origin is added.
-
-The start grid should therefore be edited as one origin/orientation plus its derived cars, not four unrelated coordinates.
+A negative orientation mirrors local X before adding the origin.
 
 ## Flagman
 
-`+$5C.w` and `+$5E.w` are direct screen coordinates for the flagman/starting-gun presentation. The authentic flagman graphics are in resource `$0F`; see [[Race Presentation and Graphics Resources]].
+`+$5C.w` / `+$5E.w` are direct flagman screen coordinates. Authentic flagman graphics are in resource `$0F`.
 
-## Current `$68` compact setup file
+## Current `$68` development setup file
 
-The current editor/development slave uses a compact `$68` payload:
+The current editor/slave format is:
 
 ```text
 $00.w   lap count
@@ -142,48 +181,31 @@ $04.w   flag Y
 $06.l   start X
 $0A.l   start Y
 $0E.w   start orientation
-$10..$67 four raw $16-byte pit records
+$10..$67 four raw pit records
 ```
 
-This format round-trips the currently editable race/grid/pit fields and has a simple WHDLoad loader.
+It is useful for development and has been implemented in the v1.2 slave, but it mixes event and track layers.
 
-It is a useful **development format**, but it should not become the final reusable-track contract unchanged because it mixes event-level laps with physical-track setup.
+The final reusable `trackNN_setup.bin` should exclude laps and race ordinal and retain only track-local setup.
 
-## Proposed versioned reusable setup
+## Playlist implications
 
-For track packages, `trackNN_setup.bin` should contain physical-track-local setup, including:
+For built-in Track 01–10, the new selector evidence means a playlist can be applied safely **before normal execution**:
 
-- flagman screen position;
-- start/grid origin and orientation;
-- pit/service records;
-- any subsequently proved track-local lap-tower/timer/speedometer anchors.
+1. preserve a canonical copy of the original race table before rewriting it;
+2. for each destination event, choose the source physical Track ID;
+3. copy the source track's `$82` body into the destination event slot;
+4. restore the destination event's original `+$28.w` laps;
+5. restore the destination event's original `+$2A.w` race ordinal;
+6. if the playlist specifies a lap override, apply it after step 4;
+7. let the original active pointer continue from `$5902` by `$82` to the `$5E98` sentinel.
 
-Event lap count should be resolved separately:
+This is safer and less invasive than replacing the native progression routine merely to reorder built-in tracks.
 
-- no playlist → preserve the retail event slot's `+$28.w`;
-- playlist without lap override → preserve the retail destination event's lap count;
-- playlist with lap override → apply that event-specific value.
-
-This keeps Track 02 Indianapolis reusable while preserving event 2 = 8 laps and event 11 = 12 laps by default.
-
-## Playlist implementation implications
-
-A playlist which only changes external resource filenames is insufficient for reordering **built-in** tracks, because an event record also owns route descriptors, pit pointer, grid/presentation fields and resource references.
-
-The safest target is therefore to hook the point where the active `$82` race record has been selected. For a playlist-selected original track, WHDLoad can redirect to or populate the active track-specific structures from that original track's canonical event record, while preserving destination-event state such as lap count unless overridden.
-
-For a Track 11+ external track, the same hook provides the moment to install external routes/setup and arrange the four external circuit resources.
-
-Exactly how the original game advances/selects the current record is still open; do not hard-code an assumed global race-index variable until the code path is proved.
-
-## Display name
-
-The retail parser finds an 18-byte printable display field at `+$70..+$81`; `<` and `@` are used as alignment/fill glyphs in the retail strings.
-
-When a playlist selects a different built-in/custom physical track for an event slot, the displayed track name should follow the selected track, not the destination event's old name. The editor/package manifest can provide a custom display name for Track 11+ while the original names can be derived from their retail records.
+Track 11+ needs an external track body/routes/resource staging strategy and remains an implementation task; see [[WHDLoad Runtime Overrides and Custom Track Loading]] and [[Further Investigation]].
 
 ## Unknown fields
 
-The record still contains unresolved areas, particularly between the resource-pointer block and the proved flag/grid fields. Do not assume these are lap-tower/timer coordinates simply because they are nearby.
+The remaining unlabelled region between the resource-pointer block and the proved flag/grid fields should stay raw.
 
-The lap tower, lap digits and speed/timer presentation must be traced from their real draw/update consumers before those fields are promoted into `trackNN_setup.bin`. See [[Further Investigation]].
+The lap tower, lap digits, timer and speedometer positioning must be traced from their real consumers before those values are promoted into the reusable track setup.
