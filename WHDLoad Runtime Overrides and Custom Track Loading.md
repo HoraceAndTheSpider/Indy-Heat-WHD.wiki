@@ -1,41 +1,37 @@
 # WHDLoad Runtime Overrides and Custom Track Loading
 
-This page is the canonical description of what the development WHDLoad slave patches, when it does so, and how the optional playlist/custom-track architecture should be layered on top of the retail game.
+This page is the canonical description of what the development WHDLoad slave patches, what has been runtime-proved, and how the custom-track extension should be enabled without disturbing the retail game.
 
-For the raw disk/resource map see [[Disk Image, Loader and Runtime Resource Map]]. For the `$82` race structure see [[Race, Car and Pit Runtime Structures]]. For physical track assets see [[Track Data and Runtime Setup]].
+For the raw disk/resource map see [[Disk Image, Loader and Runtime Resource Map]]. For the `$82` race structure see [[Race, Car and Pit Runtime Structures]]. For physical track assets see [[Track Data and Runtime Setup]]. For editor packaging see [[Editor and Track Package Workflow]].
 
 ## Principle
 
 The original `Disk.1` remains untouched.
 
-The slave supplies **derived decompressed assets and small track/event structures at runtime**. The normal user should not need a rebuilt ADF or a replacement `main.bin`.
-
 ```text
 Disk.1 -> original load/decrunch -> WHDLoad override -> game uses edited data
 ```
 
-## Current v1.2 development slave
+Normal users should not need a rebuilt ADF or replacement `main.bin`.
 
-The checked-in source is:
+## Current repository baseline and development proofs
+
+The checked-in repository baseline at the latest continuity point is the v1.2 development source:
 
 ```text
 whdload/IndyHeatHD (1.2).asm
 ```
 
-The relevant current additions are:
+That source already proves:
 
-1. `patch_boot` calls `load_race_setups`;
-2. the normal boot patch then replaces the original sector loader at `$BDE4` with slave `Load`;
-3. compact race setup files are scattered into main-resident race/pit data;
-4. circuit backgrounds can be overwritten after normal decompression.
+- compact per-race setup writes at `patch_boot`;
+- post-decrunch background replacement using external `$C800` data.
 
-These are real implemented development paths; the final track-centric filenames/package format are not implemented yet.
+A later **v1.3 playlist proof** was produced as a source handoff and runtime-tested before being treated as the next stable feature. Whether that exact source has been merged into current `master` must be checked at the start of a new implementation thread.
 
-## Current compact race-setup patch
+## Existing v1.2 compact setup override
 
-At `patch_boot`, `load_race_setups` iterates all eleven records starting at runtime `$5902`, stride `$82`.
-
-Current filenames:
+At `patch_boot`, `load_race_setups` iterates all eleven records from `$5902`, stride `$82`, and optionally loads:
 
 ```text
 indyheat_r01_setup.bin
@@ -43,69 +39,27 @@ indyheat_r01_setup.bin
 indyheat_r11_setup.bin
 ```
 
-Each must be exactly `$68` bytes.
+Each `$68` file writes event laps, flag position, grid origin/orientation and four pit records. Missing/wrong-size files leave retail data unchanged.
 
-The loader writes:
+This format is now **development/legacy** because it mixes event laps with reusable track-local setup.
 
-```text
-+$00..01 -> race+$28.w      laps
-+$02..05 -> race+$5C/+5E   flag X/Y
-+$06..09 -> race+$62.l     grid X
-+$0A..0D -> race+$66.l     grid Y
-+$0E..0F -> race+$6A.w     orientation
-+$10..67 -> four pit records via race+$32.l
-```
+## Existing v1.2 background override — runtime-proven
 
-Missing/wrong-size files leave retail data unchanged.
+A raw editor background is `$C800` decompressed bytes. It cannot replace the compressed disk read directly because the game would try to File-Imploder-decrunch the raw bitmap.
 
-This proves that main-resident authored structures can be safely overridden without distributing a whole main image.
+The current slave therefore arms an override during the resource disk read and applies the raw background after the game's normal in-place decompression. This has been confirmed working in-game.
 
-The format is now considered **development/legacy** because laps are event-local while the remaining setup is reusable track-local data.
-
-## Current background override — runtime-proven
-
-A raw editor background is `$C800` decompressed bytes. It cannot replace the compressed disk read directly because the game would then try to File-Imploder-decrunch raw bitmap data.
-
-The current loader therefore:
-
-1. intercepts the original resource disk read;
-2. identifies a circuit background from the resource directory;
-3. remembers its destination and external filename;
-4. lets the game perform the original in-place decrunch;
-5. on the next `Load` call, overwrites the now-decompressed `$C800` bitmap.
-
-This has been confirmed working in-game with an editor-exported modified track.
-
-Current filenames are resource-centric, for example:
-
-```text
-indyheat_res39_background.bin
-indyheat_res4D_background.bin
-```
-
-They should eventually become `trackNN_background.bin`.
-
-## Why +1/+2/+3 need a stronger post-decrunch hook
-
-The “apply on next `Load`” technique is adequate for a background because more track-support resources immediately follow it.
-
-It is not a complete general solution for all four resources: the final +3 recovery resource may not have another immediate `Load` on which to flush a pending replacement.
-
-The final loader should therefore provide a reliable post-decrunch application point for each selected resource, or otherwise patch the common track-load sequence so all four raw outputs are applied deterministically.
-
-This remains open implementation work.
+The current filenames are resource-centric, such as `indyheat_res39_background.bin`; final user-facing files should be `trackNN_background.bin`.
 
 ## Native event selector — exact code
 
-The selector/progression is now code-proven.
-
-### State
+The active event pointer is stored at:
 
 ```text
-A6+$3DD6 = pointer to active $82 race/event record
+A6+$3DD6
 ```
 
-The table is:
+The native sequence is:
 
 ```text
 first record $5902
@@ -113,105 +67,34 @@ first record $5902
 end sentinel $5E98
 ```
 
-The sentinel starts with a negative word (`$FFFF`).
-
-### Initialise/reset
-
-Runtime `$631C` directly writes:
-
-```asm
-MOVE.L  #$5902,$3DD6(A6)
-```
-
-A second path at `$634E` calls `$6364`, whose essential operation is:
-
-```asm
-LEA     $5902(PC),A0
-RTS
-```
-
-and stores that pointer into `A6+$3DD6`.
-
-### Advance
-
-Runtime `$6508` is the native advance routine:
-
-```asm
-MOVEA.L $3DD6(A6),A0
-TST.W   (A0)
-BMI.S   $651A
-ADDI.L  #$82,$3DD6(A6)
-RTS
-```
-
-It is called from runtime `$63FE`.
-
-### Force/end clamp
-
-Runtime `$651A`:
-
-```asm
-MOVE.L  #$5E98,$3DD6(A6)
-RTS
-```
-
-The transition path can call this from `$63EC`.
-
-### End predicate
-
-Runtime `$6524` loads the active pointer, tests its first word and returns condition codes distinguishing a normal record from the negative sentinel. It is called from `$6402` and `$641E`.
-
-### Next-record check
-
-Runtime `$63B8` does:
-
-```asm
-MOVEA.L $3DD6(A6),A0
-TST.W   $82(A0)
-```
-
-so the game also explicitly tests whether the following record is the sentinel.
-
-### Conclusion
-
-The retail championship is a native contiguous-record walk. No separate playlist/index array is needed.
-
-This is useful because an external playlist does **not** need to replace the progression mechanism simply to reorder built-in tracks.
-
-## Indianapolis proves the event/track split
-
-Event 2 and event 11 both use Indianapolis.
-
-The records are byte-identical except:
+Key runtime code:
 
 ```text
-+$28.w  8 vs 12   lap count
-+$2A.w  2 vs 11   displayed race ordinal
+$631C  initialise active pointer to $5902
+$6508  advance active pointer by $82
+$651A  clamp to $5E98 sentinel
+$6524  test sentinel
+$63B8  test next record at active+$82
 ```
 
-All three route descriptors and every other byte are identical.
+Therefore the retail championship is a contiguous record walk; no native playlist array needs replacing.
 
-The race-intro code around `$75BC` independently reads:
+## Playlist v1 format
+
+The development proof uses a `$34`-byte big-endian payload:
 
 ```text
-active+$2A.w   race ordinal
-active+$28.w   laps
-active+$70     name
++00.l  'IHPL'
++04.w  version = 1
++06.w  event count = 11
++08    eleven entries, four bytes each
+
+entry:
++00.w  physical Track ID 1..10
++02.w  lap override, $FFFF = inherit destination event
 ```
 
-so `+$2A` is explicitly event-level/presentation data.
-
-## Recommended playlist insertion for Track 01–10
-
-For built-in physical tracks, do **not** patch `$6508` merely to add a playlist.
-
-A safer first implementation is a boot-time event-table transformation.
-
-### Required preparation
-
-Before modifying the table, preserve a canonical copy of the original records. This avoids corruption when a playlist reorders tracks cyclically.
-
-Physical Track IDs use the existing editor/resource order:
+Physical Track IDs use editor/resource order:
 
 ```text
 01 Illinois
@@ -226,115 +109,119 @@ Physical Track IDs use the existing editor/resource order:
 10 Kentucky
 ```
 
-Canonical source records are therefore:
+Retail sequence:
 
 ```text
-Track 01 -> retail event 1
-Track 02 -> retail event 3
-Track 03 -> retail event 4
-Track 04 -> retail event 5
-Track 05 -> retail event 6
-Track 06 -> retail event 2
-Track 07 -> retail event 7
-Track 08 -> retail event 8
-Track 09 -> retail event 9
-Track 10 -> retail event 10
+01, 06, 02, 03, 04, 05, 07, 08, 09, 10, 06
 ```
 
-Event 11 is not a separate physical-track template.
+## Playlist insertion strategy — runtime-proven for retail tracks
 
-### Per destination event
+The proof does not patch `$6508`.
 
-For each of the eleven destination slots:
+At boot it:
 
-1. read the playlist Track ID;
-2. copy that source track's canonical `$82` record into the destination slot;
-3. restore the destination slot's original `+$28.w` lap count;
-4. restore the destination slot's original `+$2A.w` race ordinal;
-5. apply an optional playlist lap override if present.
+1. captures canonical physical-track templates from the eleven current `$82` records;
+2. rebuilds each destination event from its selected Track ID;
+3. restores destination `+$28.w` laps;
+4. restores destination `+$2A.w` race ordinal;
+5. applies the optional lap override;
+6. lets the original game progression continue untouched.
 
-The source track's name, descriptors, pit pointer, resource pointers, grid and other track-local values then follow automatically.
+Runtime testing confirms track remapping works. A reverse test produced **Kentucky** for Race 1 then **North California** for Race 2. Their Gasoline Alley preview and map marker also followed the selected track.
 
-After this preparation the original game still:
+Lap-count override also affects gameplay. The separate small total-laps graphic is a retail 8–12 frame lookup and therefore requires its own renderer fix; see [[Race Presentation and Graphics Resources]].
+
+## Mandatory normal behaviour
+
+The simple existing mode must not be lost:
+
+> **No custom mode / no playlist means no event-table transformation.**
+
+One-for-one retail Track 01–10 replacement remains valid even after richer custom support exists.
+
+## Custom-mode gate
+
+The current slave already retrieves `CUSTOM1`, historically labelled `trainer`; do not repurpose it without auditing compatibility.
+
+WHDLoad defines:
+
+- `Custom/K` as a string option;
+- `Custom1`–`Custom5` as integer options.
+
+The preferred extension gate is therefore:
 
 ```text
-starts at $5902
-adds $82 per event
-terminates at $5E98
+CUSTOM2=1
 ```
 
-No change to native progression is necessary.
+When `CUSTOM2` is absent/zero, the **final** custom-track layer should not probe for custom playlists, Track 11+ components, regional maps or other optional support assets.
 
-## Mandatory no-playlist behaviour
+This gate has not yet been wired into the v1.2 development paths; migrating the existing background/setup checks under the final policy is implementation work.
 
-If the playlist file is absent:
+Official WHDLoad option reference: https://whdload.de/docs/en/opt.html
+
+## Named playlist via `CUSTOM=<filename>`
+
+WHDLoad's standard `CUSTOM` option is a string and is retrievable with `resload_GetCustom`. This makes named bespoke playlists viable without inventing another numeric selector.
+
+Target behaviour:
 
 ```text
-do not transform the event table
+CUSTOM2=1
+CUSTOM=my_championship.bin
 ```
 
-Normal one-for-one track overrides remain fully supported.
+- `CUSTOM2=1` enables the custom-track extension;
+- non-empty `CUSTOM` is treated as the playlist filename;
+- empty `CUSTOM` can fall back to a conventional default such as `indyheat_playlist.bin`;
+- playlist absence should not corrupt or partially transform the event table.
 
-This preserves the simple current use case even after richer playlist support exists.
+Official `resload_GetCustom` documentation is in the WHDLoad autodoc: https://www.whdload.de/docs/autodoc.html
 
-## Suggested initial playlist payload
+## Common regional-map support
 
-A compact aligned format suitable for 68000 code is:
+Custom tracks need a selectable Gasoline Alley region map. The planned common set is:
 
 ```text
-+00.l  'IHPL'
-+04.w  version = 1
-+06.w  event count = 11
-+08    eleven entries, 4 bytes each
-
-entry:
-+00.w  physical Track ID
-+02.w  lap override, $FFFF = inherit destination event
+North America (cleaned; no static location dots)
+South America
+Europe
+Asia
+Africa
+World
 ```
 
-Total version-1 size:
+These are common installation assets, not per-track files. A track selects its region-map ID and supplies marker X/Y/orientation/visibility in `trackNN_setup.bin`.
 
-```text
-$08 + 11*$04 = $34 bytes
-```
+Because custom Track 11+ packages may depend on these graphics, the custom-support install should ship the complete set. With `CUSTOM2=1`, WHDLoad should validate the required common assets early and report a clear missing/invalid-file error rather than fail during a race transition.
 
-This is a **design recommendation**, not yet implemented. Keeping a header/version allows Track 11+ metadata or future variable event counts without breaking version 1.
+## Circuit preview support
 
-## Programmatic filenames/mapping
+Every custom physical track needs a 78×51 five-plane Gasoline Alley preview (`trackNN_preview.bin`). Retail event remapping already proves the preview follows the selected physical track.
 
-The final slave should not maintain eleven race-filename strings and ten resource-filename strings by hand.
-
-Track IDs can be derived from:
-
-- the event record's `+$36` resource-directory pointer for retail Track 01–10; or
-- the playlist entry for an externally selected Track 11+.
-
-The slave can construct names from a small `trackNN_` template plus component suffixes.
-
-This also means one Track 06 setup/waypoint package naturally applies to both Indianapolis events.
+For Track 11+, WHDLoad will need to provide/redirect the preview descriptor instead of copying a raw retail `race+$46` pointer.
 
 ## Track 11+ — preserving all originals
 
-The selector trace makes Track 11+ feasible without extending the retail championship table or deleting an original Track ID, but this part is not implemented yet.
+Track 11+ remains the next major runtime extension after the editor/file-format contract catches up.
 
-A practical direction is:
+The target is:
 
-1. retain all ten retail physical Track IDs unchanged;
-2. keep the native eleven event slots;
-3. use the playlist to identify a Track 11+ package for the active event;
-4. materialise that package's track-local race body/routes into safe runtime staging storage;
-5. point the active event's descriptors/pit/setup at that staging data;
-6. use one normal retail resource group as an allocation/decrunch template;
-7. after each normal resource decrunch, replace +0/+1/+2/+3 with the selected Track 11+ raw files;
-8. on a later original event, allow the normal Disk.1 loads to restore the original resources.
+1. retain all ten retail Track IDs unchanged;
+2. keep the native eleven event slots initially;
+3. allow playlist entries to select Track 11+;
+4. stage external A/B/C routes and pit/setup data safely;
+5. use a retail resource group only as an allocation/decompression template;
+6. deterministically replace +0/+1/+2/+3 after normal load/decrunch;
+7. provide custom preview/map presentation;
+8. allow repeated custom tracks and transitions back to untouched originals.
 
-Track 01/Illinois is a promising resource-allocation template because its +1 allocation is the larger `$2804` form, but this must be runtime-tested before becoming a contract.
+Do not make variable championship length a dependency of the first Track 11+ implementation.
 
-The remaining engineering questions are route/pit staging-memory lifetime, a deterministic post-decrunch hook for all four resources, and variable route sizes.
+## Final filename direction
 
-## App/package relationship
-
-The editor should eventually export:
+Track-local files:
 
 ```text
 trackNN_background.bin
@@ -343,22 +230,13 @@ trackNN_surface.bin
 trackNN_recovery.bin
 trackNN_waypoints.bin
 trackNN_setup.bin
+trackNN_preview.bin
 ```
 
-inside a complete Track Package ZIP.
+Common custom-support assets contain the regional-map set. Playlist filenames may be arbitrary when selected through `CUSTOM=<filename>`.
 
-`main.bin` should be Advanced/Research only.
+`main.bin` is research/debug only.
 
-The app has not yet been updated to this package model; do not confuse the intended architecture with the current v0.11/v0.15-era UI exports.
+## Implementation sequencing
 
-## Implementation order
-
-Recommended next steps:
-
-1. implement standalone complete waypoint BIN round-trip;
-2. define the reusable track-local setup format;
-3. generalise runtime replacement to +1/+2/+3;
-4. implement version-1 optional playlist for Track 01–10 using boot-time table transformation;
-5. add editor Track Package import/export;
-6. prototype Track 11+ staging while retaining Track 01–10;
-7. only then consider variable championship length.
+The implementation plan is maintained only on [[Further Investigation]]. The important policy is to **bring the editor/package contract up to the already-proved runtime concepts before adding more Track 11+ complexity**.

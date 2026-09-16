@@ -191,3 +191,5 @@ Import should:
 5. redraw immediately.
 
 The first implementation may preserve retail route lengths. A later format can support relocated/larger route blocks for genuinely new tracks. Unknown bytes and descriptor metadata must be preserved until proved.
+
+For the user-facing save/import model built on these structures, see [[Editor and Track Package Workflow]].

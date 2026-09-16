@@ -1,148 +1,219 @@
 # Further Investigation
 
-This is the **only** wiki page for genuinely open or incomplete work. When an item is proved, remove it from here and integrate the result into the relevant reference page.
+This is the **only** wiki page for genuinely open or incomplete work. It also serves as the forward implementation plan. When an item is proved/completed, remove it from here and integrate the stable result into the relevant reference page.
 
-The native event selector itself is no longer open; see [[Race, Car and Pit Runtime Structures]] and [[WHDLoad Runtime Overrides and Custom Track Loading]].
+The event selector, retail-track playlist remap, Indianapolis reuse, Gasoline Alley preview pointer, map-marker fields and total-laps mini-display path are no longer open questions.
 
-## Implement optional playlist v1
+## Priority rule
 
-The selector/progression is proved, so the remaining work is implementation rather than reverse-engineering.
+The project has reached the point where runtime concepts are moving faster than the editor.
 
-Initial scope:
+**Do not start broad new reverse-engineering strands until the file/runtime/editor contract below has caught up.**
 
-- fixed eleven event slots;
-- optional file: absence means zero playlist transformation;
-- physical Track IDs follow the editor/resource order;
-- Track 01–10 use canonical original `$82` templates;
-- preserve destination `+$2A.w` race ordinal;
-- preserve destination `+$28.w` laps unless an override is supplied;
-- preserve a copy of the original race table before any remapping;
-- regression-test the retail mapping `01,06,02,03,04,05,07,08,09,10,06`.
+Track 11+ remains the goal, but it should follow a deliberate consolidation sequence rather than accumulating more one-off exports and slave hooks.
 
-Do not patch the native `$6508` advance routine merely to reorder Track 01–10; boot-time table preparation is sufficient.
+# Milestone 1 — stabilise custom runtime configuration
 
-## Track 11+ virtual tracks
+Goal: turn the successful retail-track playlist proof into a deliberate opt-in custom mode.
 
-This remains the important step for **adding tracks without removing originals**.
+### Work
 
-Prove:
+- preserve existing `CUSTOM1` behaviour/compatibility;
+- implement `CUSTOM2=1` as the custom-track extension gate;
+- when custom mode is off, avoid custom playlist/Track 11+/regional-map file probing;
+- use WHDLoad `resload_GetCustom` so `CUSTOM=<filename>` selects a bespoke named playlist;
+- define the empty-`CUSTOM` default filename behaviour;
+- retain the `$34` playlist-v1 payload and eleven-event native progression;
+- keep no-playlist/no-custom behaviour identical to retail/current one-for-one replacement;
+- put clear validation/failure behaviour around invalid playlist headers, Track IDs and missing required custom-support assets.
 
-- safe staging location for external A/B/C waypoint blocks;
-- safe staging for pit/setup data;
-- whether slave-owned memory can be referenced directly by game CPU consumers or whether chip/main memory should be reserved;
-- a common resource template for +0/+1/+2/+3 allocation/decrunch;
-- active-event lookup from `A6+$3DD6` when Track 11+ resource filenames must be selected;
-- repeated use of one Track 11+ in multiple event slots;
-- transition back to an untouched original track after a custom event.
+### Deliverables
 
-Track 01 is a promising resource-allocation template because its +1 allocation is the larger `$2804` form, but this is not yet runtime-proven.
+1. complete updated WHDLoad source ZIP;
+2. sample named playlists including retail-order, reverse-order and repeated-track cases;
+3. short runtime test matrix;
+4. wiki update only if implementation details differ from the contract already documented.
 
-## External +1/+2/+3 loading
+### Acceptance
 
-The `$C800` background override is game-confirmed.
+- `CUSTOM2` absent: current retail/one-for-one behaviour unchanged;
+- `CUSTOM2=1` + named playlist: reorder works;
+- lap inherit works;
+- lap override works in race logic;
+- malformed/missing playlist cannot partially rewrite the event table.
 
-Complete deterministic post-decrunch replacement for:
+# Milestone 2 — complete track presentation contract
 
-- +1 foreground/occlusion `$2800/$2804`;
-- +2 surface `$1180`;
-- +3 recovery/heading `$0460`.
+Goal: make every presentation element required by a custom physical track explicit and portable.
 
-The current “apply pending background at the next `Load`” mechanism is not sufficient as the final generic solution, especially for the last +3 resource.
+### Total-laps display
 
-## Standalone `trackNN_waypoints.bin`
+Replace the retail 8–12 frame lookup with a safe renderer for the playlist's actual lap value while preserving the authentic visual style.
 
-Define and implement a versioned complete A/B/C waypoint payload.
+Do not allow arbitrary lap overrides to index beyond the retail table before this fix is installed.
 
-Requirements:
+### Circuit preview
 
-- no dependency on a full modified `main.bin`;
-- round-trip all three descriptors/route bytes needed to recreate the track;
-- retain boundary/sentinel behaviour;
-- initial version may constrain sizes to the source/template track;
-- later version should allow relocated/resized route blocks;
-- editor import must immediately reparse/redraw;
-- WHDLoad must be able to install the same payload into runtime staging data.
+- define `trackNN_preview.bin`;
+- preserve 78×51 five-plane output;
+- prove runtime redirection/staging for Track 11+;
+- define auto-generation plus manual-replacement rules for the editor.
 
-Current retail combined route spans are modest (largest is roughly 1.5 KiB), which makes a shared staging design plausible, but arbitrary custom-size limits remain to be defined.
+### Regional maps
 
-## Versioned `trackNN_setup.bin`
+User-created common map art is planned for:
 
-Replace the current `$68` event-number setup file with a physical-track setup.
+```text
+North America (cleaned, no static location dots)
+South America
+Europe
+Asia
+Africa
+World
+```
 
-Exclude:
+Work required:
 
-- event lap count;
-- displayed race ordinal.
+- lock the common map binary format around the existing 78×47 five-plane display slot;
+- assign stable map IDs;
+- add map ID + marker visibility to the versioned track setup;
+- preserve `+$4A/+4C/+4E` semantics for marker X/Y/orientation;
+- validate required common map assets at custom-mode startup.
 
-Include:
+### Remaining presentation fields
 
-- flagman position;
+Trace only what is still needed for the portable setup, particularly speed/timer/status anchors. Avoid reopening already-settled graphics work.
+
+### Deliverables
+
+1. presentation/setup format specification;
+2. WHDLoad presentation-loader source test;
+3. regional-map asset specification/templates for the user's artwork;
+4. lap-display runtime fix.
+
+# Milestone 3 — freeze portable track component formats
+
+Goal: remove dependency on modified `main.bin` and event-number setup files.
+
+## `trackNN_waypoints.bin`
+
+Define a complete versioned A/B/C payload:
+
+- all three route descriptors/data needed to recreate the track;
+- boundary/sentinel behaviour retained;
+- no session-delta JSON dependency;
+- initial version may constrain route sizes to safe limits;
+- later relocation can support larger custom routes.
+
+## `trackNN_setup.bin`
+
+Include physical-track-local data only:
+
+- pits;
 - grid origin/orientation;
-- four pit records;
-- proved track-local race-presentation positions.
+- flag position;
+- total-laps display anchor;
+- map-region ID;
+- map-marker X/Y/orientation/visibility;
+- preview/name metadata as IDs/versioned data rather than raw pointers;
+- subsequently proved timer/speed/status anchors.
 
-Keep the existing `$68` format only as a temporary backwards-compatible development path if useful.
+Exclude event laps, event ordinal and retail runtime pointers.
 
-## Track Package ZIP app workflow
+### Deliverables
 
-The editor has **not yet** been updated to the intended track package model.
+1. format documentation;
+2. parser/serializer tests;
+3. WHDLoad loader support for retail Track 01–10 using the new files;
+4. backwards-compatible handling/removal plan for legacy `$68` `indyheat_rXX_setup.bin`.
 
-Implement:
+# Milestone 4 — editor catch-up
+
+Goal: make the application match the now-stable track/event/runtime model **before Track 11+ is expanded**.
+
+Implement [[Editor and Track Package Workflow]]:
 
 - `Open Track Package…`;
 - `Save Track Package ZIP`;
-- complete export of background/foreground/surface/recovery/waypoints/setup;
-- package re-import restoring all layers and immediately refreshing them;
-- `main.bin` moved to Advanced/Research;
-- waypoint JSON moved to diagnostics/research;
-- individual component imports/exports retained under Advanced tools.
+- complete background/foreground/surface/recovery/waypoints/setup/preview round-trip;
+- preview auto-generation and manual replacement;
+- regional-map selector and click-to-place marker;
+- marker orientation/visibility;
+- proved presentation-anchor editing;
+- eleven-slot playlist editor with Track ID and optional lap override;
+- named playlist export;
+- `main.bin` and waypoint JSON moved to Advanced/Research;
+- imported data must immediately redraw the real editor state;
+- use authentic resource `$38` cars instead of `drawCarFootprint()` placeholders.
 
-## Race presentation coordinates
+### Deliverables
 
-Trace the real consumers for:
+1. application ZIP with complete changed files at ZIP root;
+2. relevant automated tests;
+3. sample Track Package ZIP that can be saved, reopened and re-exported byte-stably where expected;
+4. a retail-track playlist/package end-to-end demonstration.
 
-- lap tower X/Y;
-- lap digit position/offset;
-- timer position;
-- speedometer position;
-- any common per-track anchor.
+# Milestone 5 — deterministic runtime loading of every track component
 
-Do not assign meanings to unresolved race-record words merely because they are close to proved fields.
+Goal: remove the remaining background-only special case.
 
-## Authentic car rendering in the editor
+Implement deterministic post-decrunch replacement for:
 
-Resource `$38` is the normal racing-car bank, but Race mode still uses placeholder `drawCarFootprint()` polygons.
+- +0 background `$C800`;
+- +1 foreground `$2800/$2804`;
+- +2 surface `$1180`;
+- +3 recovery `$0460`.
 
-Complete:
+The final +3 resource must not depend on a later unrelated `Load` call to flush a pending replacement.
 
-- heading-to-frame mapping;
-- depth/Y band selection;
-- player/car recolouring;
-- origin/placement rules for grid and pit previews;
-- regression tests against extracted `$38` frames.
+Also load/resolve:
 
-Then remove the placeholder polygons from normal Race mode.
+- waypoints;
+- setup;
+- preview;
+- common selected regional map.
 
-## Remaining race-object consumers
+### Deliverables
 
-Complete exact consumer/state traces for unresolved or partly resolved graphics banks, especially `$09`, `$0C`, and detailed `$0E` speedometer/pit-status behaviour.
+1. updated slave source;
+2. component-level regression test assets;
+3. retail Track 01–10 modified-track runtime validation.
 
-## Race-record unknown fields
+# Milestone 6 — Track 11+ without removing originals
 
-Keep remaining unlabelled fields raw.
+Goal: insert genuinely new custom tracks into the library while retaining all ten retail tracks.
 
-`race+$2A` is now resolved as the displayed race/event ordinal and is no longer an open item.
+Prove and implement:
 
-The unknown region between the resource references and proved flag/grid fields still needs consumer traces, particularly for race presentation.
+- safe staging memory for external A/B/C route blocks;
+- safe pit/setup/preview descriptors;
+- selected custom Track ID lookup from playlist/current event;
+- resource staging using a retail allocation template or a cleaner equivalent;
+- repeated use of one custom track in multiple events;
+- transition custom -> retail -> custom without stale data;
+- all presentation assets including regional map marker;
+- package validation for missing custom components.
 
-## Variable championship length
+Do not make variable championship length a prerequisite.
 
-The native fixed-length mechanism is now understood: `$82` pointer progression ends on the negative sentinel at `$5E98`, and code also tests the next record at `active+$82`.
+### Acceptance demonstration
 
-Do **not** make variable length a dependency of playlist v1.
+A useful first end-to-end custom championship is:
 
-After the fixed eleven-slot playlist and Track 11+ staging work reliably, investigate whether the sentinel can be safely relocated or an earlier synthetic sentinel can be introduced for shorter/longer championships.
+```text
+retail track
+custom Track 11
+retail track
+custom Track 11 again
+```
 
-## Original-format repacking
+with correct routes, collision/surface, foreground occlusion, pits/grid, preview, map marker, laps and transition restoration.
 
-External WHDLoad assets remain the primary development/deployment path. File Imploder recompression and ADF repacking can be revisited later if a standalone patched-disk distribution path becomes desirable.
+# Later work
+
+Only after the milestones above are stable:
+
+- variable championship length / relocated sentinel;
+- additional playlist metadata;
+- original File Imploder recompression and ADF repacking;
+- broader presentation polish unrelated to custom-track correctness.

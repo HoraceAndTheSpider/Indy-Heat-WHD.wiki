@@ -125,21 +125,124 @@ Resource `$0D` is the speedometer bank; `$0E` is associated with speedometer/pit
 
 This proves the graphic source, but **does not yet prove the per-track screen anchor(s) or all update/state semantics**.
 
-## Lap tower, lap digits and timer — still open
+## Total-laps mini-display — traced
 
-The current editor's synthetic `LAPS n` text in the top-left is not a representation of the game's real lap tower. It is only an editor convenience and should be removed once the real display path is integrated.
+The retail race HUD does **not** render an arbitrary numeric total from a font. It selects one of five pre-drawn graphics from resource `$00`.
 
-The remaining trace must identify:
+Resource `$00` contains five 9×5 five-plane frames representing retail totals:
 
-- lap tower/base graphic source if separate from the already catalogued banks;
-- X/Y anchor used for the tower;
-- lap-number/digit draw positions and whether they are offsets from that anchor;
-- speed/timer anchor and whether it shares the same per-track origin;
-- the race-record fields or associated table from which those positions are obtained.
+```text
+frame 0 = 8
+frame 1 = 9
+frame 2 = 10
+frame 3 = 11
+frame 4 = 12
+```
 
-Do not label nearby unknown race-record words as these coordinates until the draw path reads them.
+The draw path reads the active race record's `+$28.w` lap count and uses a small lookup table. Retail values 8–12 select the five frames above. Values below the retail range fall back to the same terminal frame used for 12; values outside the expected table are not safe to rely on.
 
-Once proved, track-local presentation anchors belong in the versioned `trackNN_setup.bin`; the event lap count remains event-level.
+This explains the runtime playlist test where lowering the actual race to fewer laps worked but the small total-laps graphic did not change correctly.
+
+The per-track position is supplied by:
+
+```text
+race+$24.w   X anchor
+race+$26.w   Y anchor
+```
+
+The final custom system therefore needs two separate concepts:
+
+- event lap count / optional playlist override;
+- a renderer capable of displaying that arbitrary value at the track-local `+$24/+26` anchor.
+
+Until that renderer is replaced, playlist lap overrides should be treated as gameplay-proven but presentation-limited.
+
+## Gasoline Alley circuit preview
+
+The small circuit image shown before a race is track-specific.
+
+Each retail track uses a separate one-frame preview resource with the established shape:
+
+```text
+78 × 51 pixels
+5 bitplanes
+one frame
+resource length $0A02
+```
+
+Current physical Track-ID mapping:
+
+| Track | Preview resource |
+|---:|---:|
+| 01 Illinois | `$1B` |
+| 02 New Jersey | `$1D` |
+| 03 West Canada | `$18` |
+| 04 South California | `$19` |
+| 05 East Canada | `$1E` |
+| 06 Indianapolis | `$22` |
+| 07 Michigan | `$1A` |
+| 08 Colorado | `$21` |
+| 09 North California | `$20` |
+| 10 Kentucky | `$1F` |
+
+`race+$46.l` points through the graphics descriptor used by the Gasoline Alley draw path.
+
+Runtime playlist testing confirms that the preview follows the selected physical track when event records are remapped.
+
+### Custom-track requirement
+
+Every Track 11+ package should therefore provide:
+
+```text
+trackNN_preview.bin
+```
+
+The editor should generate a first-pass 78×51 preview automatically from the 320×256 background, using the established game palette, while also allowing manual replacement/cleanup.
+
+## Gasoline Alley map and dynamic arrow
+
+The retail North America map and the moving arrow are separate graphics.
+
+The relevant retail map artwork is in resource `$16`; the Gasoline Alley map frame occupies a 78×47 five-plane slot. Resource `$17` supplies four arrow orientations.
+
+The selected track supplies:
+
+```text
+race+$4A.w   marker X
+race+$4C.w   marker Y
+race+$4E.w   arrow frame/direction 0..3
+```
+
+The reverse-playlist runtime test visibly moved the map arrow with Kentucky and then North California, confirming these fields travel with the physical track.
+
+## Regional map set for custom tracks — design
+
+The retail North America artwork contains static location dots/marks. The custom system should use a **clean** North America base with those static markers removed so the dynamic arrow is the only current-location indicator.
+
+The planned common regional-map set is:
+
+```text
+North America
+South America
+Europe
+Asia
+Africa
+World
+```
+
+All should initially target the same 78×47 five-plane display slot and established palette so the existing Gasoline Alley layout can be retained.
+
+Regional maps are shared support assets, not duplicated into every track package. A custom track's setup should contain a region-map ID plus marker X/Y/orientation and a marker-visible flag.
+
+The core custom-support installation should ship the full regional map set. When custom mode is enabled, WHDLoad should validate the required common assets early rather than fail part-way through a championship.
+
+A World map is particularly useful for mixed-continent playlists. Because the arrow is already independently positioned, it can remain dynamic rather than being baked into each map image.
+
+## Speedometer / timer positioning — still open
+
+Resource `$0D` is the speedometer bank and `$0E` is associated with speedometer/pit-status presentation, but the remaining per-track speed/timer anchor fields are not yet sufficiently proved.
+
+Do not infer them merely from nearby unlabelled race-record words. Once traced, they belong in the reusable `trackNN_setup.bin` alongside the already proved total-laps anchor and map marker.
 
 ## Foreground/occlusion interaction
 

@@ -171,44 +171,103 @@ Because the original game already advances its event pointer natively, built-in-
 
 See [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
+## Track-local presentation assets
+
+A complete reusable track definition is broader than the four race-surface resources.
+
+The proved physical-track presentation data now also includes:
+
+- 78×51 Gasoline Alley circuit preview;
+- total-laps mini-display X/Y anchor;
+- Gasoline Alley map-marker X/Y and orientation;
+- display name;
+- flagman/grid/pit setup.
+
+The final custom setup also needs a **regional map selector** and marker-visible flag. Region selection is an extension field; the retail game always uses its North America map.
+
+See [[Race Presentation and Graphics Resources]] for graphic formats and consumer proof.
+
 ## Track Package ZIP — intended normal editor format
 
 The normal save/import unit should be a complete ZIP:
 
 ```text
 manifest.json
-track01_background.bin
-track01_foreground.bin
-track01_surface.bin
-track01_recovery.bin
-track01_waypoints.bin
-track01_setup.bin
+trackNN_background.bin
+trackNN_foreground.bin
+trackNN_surface.bin
+trackNN_recovery.bin
+trackNN_waypoints.bin
+trackNN_setup.bin
+trackNN_preview.bin
 ```
 
 The same package serves two purposes:
 
 - **Editor:** import it to restore the whole edited track.
-- **WHDLoad:** extract recognised BIN files into the game data directory.
+- **WHDLoad:** extract recognised track components into the game data directory/custom-track library.
 
 `manifest.json` is editor metadata and can be ignored by the slave.
 
-The current app has not yet been converted to this workflow.
+Shared regional maps are installed once as common custom-support assets rather than duplicated into each track ZIP.
+
+The current app has not yet been converted to this workflow; see [[Editor and Track Package Workflow]].
 
 ## `trackNN_setup.bin`
 
-The current development `$68` race setup mixes event laps with track-local data. The final reusable setup should instead contain physical-track-local values:
+The current development `$68` race setup mixes event laps with track-local data. The final reusable versioned setup should instead contain physical-track-local values and IDs.
+
+It should include at minimum:
 
 - flagman position;
 - start/grid origin and orientation;
 - four pit records;
-- subsequently proved track-local presentation anchors.
+- total-laps display X/Y anchor;
+- map-region ID;
+- map-marker X/Y;
+- map-marker orientation and visibility;
+- track display name or a versioned reference to it;
+- subsequently proved timer/speed/status anchors.
 
-Lap count and displayed race ordinal belong to the event layer and should not be baked into the reusable track package.
+It should **not** contain:
+
+- event lap count;
+- displayed race ordinal;
+- raw retail resource-directory pointers;
+- raw retail preview-descriptor pointers.
+
+Those are respectively event-level values or runtime implementation details.
 
 ## `trackNN_waypoints.bin`
 
 Waypoints currently reside inside the decrunched main. The final track package should carry complete A/B/C route data rather than a session-delta JSON patch or complete `main.bin`.
 
-The Indianapolis comparison proves that both retail Indianapolis events already share the same three route descriptors, so one Track 06 waypoint component is sufficient.
+The Indianapolis comparison proves that both retail Indianapolis events already share the same route data, so one Track 06 waypoint component is sufficient.
 
 The versioned BIN and runtime relocation rules remain implementation work on [[Further Investigation]].
+
+## `trackNN_preview.bin`
+
+Every custom physical track requires a 78×51 five-plane Gasoline Alley preview.
+
+The editor should:
+
+1. auto-generate a preview from the 320×256 track image;
+2. keep it inside the Track Package;
+3. allow a manually improved preview to replace the auto-generated version;
+4. validate palette, dimensions and planar conversion before export.
+
+## Common regional map asset set
+
+Custom support should install one common map set for:
+
+```text
+North America (clean, no static location dots)
+South America
+Europe
+Asia
+Africa
+World
+```
+
+Each track chooses one map by ID and supplies its own dynamic marker metadata. This keeps geographic presentation reusable and avoids baking a complete map into every Track Package.

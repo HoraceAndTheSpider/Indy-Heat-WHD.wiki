@@ -2,11 +2,11 @@
 
 This wiki documents the reverse engineering of the Amiga version of **Indy Heat**, the HTML5 circuit editor built from that work, and the WHDLoad-based route for running edited or additional circuits without repacking the original disk image.
 
-The repository's current `master` branch and checked-in tests are the implementation authority. This wiki is the durable technical reference: it records what the original game does, what the editor exposes, what the WHDLoad slave currently patches, and which parts of the extension design remain open.
+The repository's current `master` branch and checked-in tests are the implementation authority. This wiki is the durable technical reference: it records what the original game does, what the editor exposes, what the WHDLoad slave currently patches, what has been proved in runtime testing, and which extension work remains open.
 
 ## Project goal
 
-The immediate goal is a trustworthy circuit editor which can round-trip all data needed to define a race circuit and deploy those edits through WHDLoad. The longer-term goal is to support **additional circuits without deleting the ten originals**, with an optional event playlist able to reorder and reuse tracks.
+The immediate goal is a trustworthy circuit editor which can round-trip all data needed to define a race circuit and deploy those edits through WHDLoad. The longer-term goal is to support **additional circuits without deleting the ten originals**, with optional playlists able to reorder and reuse tracks.
 
 The preservation principle is:
 
@@ -29,7 +29,7 @@ A complete modified `main.bin` remains useful for research, but it is **not** in
 
 The reverse engineering now cleanly separates two concepts:
 
-- a **physical track** owns artwork, foreground/occlusion, surface data, recovery/heading data, routes, pits, grid and track-local race presentation;
+- a **physical track** owns artwork, foreground/occlusion, surface data, recovery/heading data, routes, pits, grid and track-local presentation;
 - an **event slot** points at a track and owns event-local values such as lap count and the displayed race number.
 
 The retail championship contains eleven `$82` event records but ten physical tracks because Indianapolis is reused.
@@ -37,15 +37,15 @@ The retail championship contains eleven `$82` event records but ten physical tra
 A byte-for-byte comparison of Indianapolis event 2 and event 11 proves that their physical-track data is identical. The only differing words are:
 
 ```text
-race+$28.w   laps        8  vs 12
-race+$2A.w   race number 2  vs 11
+race+$28.w   laps         8  vs 12
+race+$2A.w   race number  2  vs 11
 ```
 
 Their route descriptors, pit pointer, four resource pointers, grid/flag setup and display name are identical.
 
 ## User-facing Track 01–10 numbering
 
-Track IDs should follow the existing editor's physical/resource order, not championship event order:
+Track IDs follow the existing editor/resource order, not championship event order:
 
 | Track ID | Physical track | Resource base |
 |---:|---|---:|
@@ -66,78 +66,57 @@ The retail event sequence expressed in those physical Track IDs is:
 01, 06, 02, 03, 04, 05, 07, 08, 09, 10, 06
 ```
 
-This keeps filenames aligned with the editor's ten physical circuits while the playlist remains explicitly event-oriented.
+## Native event selector — proved
 
-## Native event selector — now proved
+The original game keeps the active event-record pointer at `A6+$3DD6`. It is initialised to `$5902`, advances by exactly `$82`, and terminates on the negative-word sentinel at `$5E98`.
 
-The original game does not need a separate playlist table.
+A separate native playlist table is not needed. WHDLoad can prepare the eleven event records before the game runs and leave the original progression code untouched.
 
-It keeps the active event-record pointer at:
+See [[Race, Car and Pit Runtime Structures]] and [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
-```text
-A6+$3DD6
-```
+## Playlist proof — runtime confirmed
 
-The pointer is initialised/reset to `$5902`, advances by exactly `$82`, and ends on the negative-word sentinel at `$5E98`.
+The development playlist proof has been tested in-game with retail tracks:
 
-Relevant runtime code:
+- event remapping works;
+- a reverse-order test produced **Kentucky** as Race 1 followed by **North California** as Race 2;
+- event lap overrides affect the actual race lap count;
+- the Gasoline Alley track preview and map arrow follow the selected physical track.
 
-```text
-$631C  initialise active pointer to $5902
-$634E  alternate reset path via helper $6364 -> $5902
-$6508  advance active pointer by $82
-$651A  force pointer to end sentinel $5E98
-$6524  test whether active pointer is at the sentinel
-$63B8  test the first word of the next $82 record
-```
+The test also exposed a separate retail presentation limitation: the small total-laps graphic on the race screen only contains pre-drawn values 8–12 and therefore does not automatically follow arbitrary lap overrides. That draw path is now traced; see [[Race Presentation and Graphics Resources]].
 
-The fixed eleven-event progression can therefore remain completely native even when WHDLoad adds an external playlist.
+## Customisation direction
 
-See [[WHDLoad Runtime Overrides and Custom Track Loading]] for the exact selector code and the recommended insertion strategy.
+The target WHDLoad design keeps retail behaviour untouched unless customisation is explicitly enabled.
 
-## WHDLoad status
-
-The current v1.2 development slave already proves two important replacement paths:
-
-- compact per-race setup files are applied to the eleven `$82` records during `patch_boot`;
-- an editor-exported raw `$C800` background has been confirmed working in-game after the game's normal File Imploder decrunch path.
-
-Current development filenames such as `indyheat_res39_background.bin` and `indyheat_r01_setup.bin` are transitional. The intended user-facing convention is track-centric: `track01_background.bin`, `track01_setup.bin`, etc.
-
-External foreground, surface, recovery and standalone waypoint replacement still need final runtime loaders.
-
-## Normal replacement mode must remain the default
-
-**No playlist file means no playlist transformation.**
-
-The retail event sequence, race ordinals and lap counts remain untouched. A `trackNN_*` override simply replaces that physical track wherever the retail championship already uses it.
-
-This means one Track 06 Indianapolis package naturally applies to both Indianapolis events while preserving:
+The current slave already consumes `CUSTOM1`; the preferred future gate is therefore:
 
 ```text
-event 2   8 laps
-event 11 12 laps
+CUSTOM2=1
 ```
 
-No separate “Indianapolis 2” project or setup file is required.
+for the editor/custom-track extension layer.
 
-## Optional playlist
-
-An optional playlist is an additive event-to-track mapping.
-
-For the first implementation, keep the native eleven event slots. A playlist entry selects a physical Track ID and may optionally override laps.
-
-If the lap override is absent:
+WHDLoad also provides the standard string option `CUSTOM=<text>`, retrievable by `resload_GetCustom`. The intended use is to allow a named playlist, for example:
 
 ```text
-destination event keeps its retail race+$28.w
+CUSTOM2=1
+CUSTOM=my_championship.bin
 ```
 
-The destination event also keeps its own `race+$2A.w` race ordinal.
+If custom mode is disabled, the final slave should not probe for the additional custom-track, regional-map or playlist assets.
 
-For built-in Track 01–10 selection, the new selector trace shows that WHDLoad can safely prepare the eleven event records **before the game starts** and then let the native `$5902 -> +$82 -> $5E98 sentinel` progression run unchanged.
+## Presentation assets now part of the track model
 
-Track 11+ external tracks remain the next runtime-extension step; they require track-specific data to be materialised without consuming one of the ten original library IDs.
+Gasoline Alley proves that a reusable physical track also needs presentation metadata/assets beyond the 320×256 race surface:
+
+- a 78×51 circuit preview;
+- total-laps display position;
+- regional-map selection;
+- map-marker X/Y and orientation;
+- optional marker visibility.
+
+The retail game uses one North America map with static location marks. The custom system should instead support clean region maps — **North America, South America, Europe, Asia, Africa and World** — with the dynamic arrow providing the current track location.
 
 ## Track Package ZIP — intended normal editor format
 
@@ -145,39 +124,29 @@ The intended normal save/import unit is a complete Track Package ZIP:
 
 ```text
 manifest.json
-track01_background.bin
-track01_foreground.bin
-track01_surface.bin
-track01_recovery.bin
-track01_waypoints.bin
-track01_setup.bin
+trackNN_background.bin
+trackNN_foreground.bin
+trackNN_surface.bin
+trackNN_recovery.bin
+trackNN_waypoints.bin
+trackNN_setup.bin
+trackNN_preview.bin
 ```
 
-The ZIP is both:
+The ZIP is both an editor project and the source of WHDLoad-recognised track components. Shared regional map graphics belong to the installed custom-support asset set rather than being duplicated into every track ZIP.
 
-1. an editor project which can be imported later; and
-2. a bundle whose WHDLoad-recognised BIN files can be extracted into the game data directory.
-
-The current app has **not yet been updated** to this package workflow. It still exposes the older individual resource exports, waypoint JSON and modified `main.bin`. That is implementation work, not the intended final UX.
-
-## Evidence labels
-
-- **Code-proven** — demonstrated by original 68000 code/data access.
-- **Runtime-proven** — demonstrated by live emulator/WHDLoad behaviour.
-- **Data-derived** — strongly determined from the retail structures.
-- **Editor/game-confirmed** — confirmed by round-trip/editor/game testing.
-- **Design** — intended editor/WHDLoad architecture, not an original-game claim.
-- **Open** — not yet sufficiently proved.
+The current app has **not yet been updated** to this package workflow. Closing that gap is now a priority before Track 11+ work expands further; see [[Editor and Track Package Workflow]] and [[Further Investigation]].
 
 ## Wiki navigation
 
 - [[Disk Image, Loader and Runtime Resource Map]] — Disk.1, File Imploder, resource directory and loader/decrunch model.
-- [[Track Data and Runtime Setup]] — ten physical tracks, eleven retail events, package model and playlist semantics.
+- [[Track Data and Runtime Setup]] — ten physical tracks, eleven retail events, package model and track-local setup.
 - [[Waypoint, AI and Car Behaviour]] — route records, progress/checkpoints, projection and AI/service behaviour.
 - [[Race, Car and Pit Runtime Structures]] — `$82` race records, event fields, grid/pits and selector state.
-- [[Race Presentation and Graphics Resources]] — race-object graphics, authentic racing cars, flagman and presentation work.
-- [[WHDLoad Runtime Overrides and Custom Track Loading]] — current slave patches, exact event selector, playlist insertion and future virtual tracks.
-- [[Further Investigation]] — the single list of genuinely unresolved work.
+- [[Race Presentation and Graphics Resources]] — racing cars, previews, regional map/marker and lap/status graphics.
+- [[WHDLoad Runtime Overrides and Custom Track Loading]] — current patches, playlist proof, custom-mode configuration and future virtual tracks.
+- [[Editor and Track Package Workflow]] — intended user workflow, project ZIP and editor responsibilities.
+- [[Further Investigation]] — the single work plan for genuinely unresolved implementation/research.
 
 ## Preservation rule
 

@@ -180,3 +180,5 @@ Still open:
 - Track 11+ resource staging.
 
 These are tracked only on [[Further Investigation]].
+
+For the user-facing save/import model built on these structures, see [[Editor and Track Package Workflow]].
