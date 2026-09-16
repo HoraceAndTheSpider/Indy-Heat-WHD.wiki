@@ -1,393 +1,193 @@
 # Waypoint, AI and Car Behaviour
 
-This page records the established waypoint/path model and the current editor interpretation.
+This page documents the route records, race progress/checkpoint logic, world-to-screen projection and related car behaviour that are sufficiently understood for editor use.
 
-## Three descriptors per race
+See [[Track Data and Runtime Setup]] for physical track resources and packaging, [[Race, Car and Pit Runtime Structures]] for the `$82` race record, and [[Race Presentation and Graphics Resources]] for authentic car/race graphics.
 
-The first `$24` bytes of each race descriptor contain:
+## Three route descriptors per race
 
-```text
-Route A = race +$00
-Route B = race +$0C
-Route C = race +$18
-```
-
-### Route A
-
-Normal AI racing line.
-
-### Route B
-
-Alternative normal AI racing line.
-
-Game code can change between A and B during ordinary AI racing.
-
-The exact relationship to traffic, overtaking, avoidance or AI skill remains unresolved.
-
-### Route C
-
-CPU service/pit behaviour is proven to select the third route descriptor.
-
-However, the complete purpose of Route C is not established.
-
-Observed geometry shows it often acts as a central/reference path, while around pit-entry areas it can diverge and converge in ways compatible with both service routing and logical progress checking.
-
-For this reason the editor calls it:
+The first `$24` bytes of each `$82` race/event record contain three 12-byte route descriptors:
 
 ```text
-Route C — reference/service
++00.l  start pointer
++04.l  end pointer
++08.w  count
++0A.w  metadata
 ```
 
-until its human-progress role is traced directly.
-
-## Six-byte record
-
-Each route uses six-byte records.
-
-### Stored form
+They occur at race-record offsets:
 
 ```text
-stored byte = decoded byte XOR $FF
++$00  Route A
++$0C  Route B
++$18  Route C
 ```
 
-### Decoded/runtime form
+For the main spans:
 
 ```text
-+0.w  signed circuit-local X
-+2.b  logical sequence/progress + independent high bit
-+3.b  signed circuit-local Y
-+4.w  signed relative byte displacement
+end - start == count × 6
 ```
 
-## Illinois example
+which proves six-byte route records.
 
-Stored first Route A record:
+## Stored/runtime waypoint conversion
+
+Live runtime comparison proved that the six-byte records in the decompressed main image are complemented byte-for-byte before normal runtime use:
 
 ```text
-00 3E FF 1C FF F9
+runtime byte = stored byte XOR $FF
 ```
 
-Decoded:
+Decoded runtime record:
 
 ```text
-FF C1 00 E3 00 06
++0.w  signed X
++2.b  progress/checkpoint byte
++3.b  signed Y
++4.w  signed relative byte displacement to another six-byte record
 ```
 
-Meaning:
+The editor must preserve this conversion exactly when writing a route record back to the main-image representation.
+
+## Progress/checkpoint byte
+
+The game uses:
 
 ```text
-X        = -63
-Sequence = 0
-Y        = -29
-Link     = +6 bytes
+progress = point[2] & $7F
 ```
 
-## Physical waypoint identity
+The low seven bits are therefore the logical progress/checkpoint sequence. Bit 7 is independent behavioural state/metadata and must be preserved separately until its full semantic meaning is proved.
 
-A physical waypoint is one six-byte record.
+Physical waypoint index and logical progress value are not interchangeable. Duplicate logical sequence values can legitimately occur.
 
-The editor labels these independently within each descriptor:
+## Link field
 
-```text
-A00 A01 A02 ...
-B00 B01 B02 ...
-C00 C01 C02 ...
-```
+At runtime `+4.w` is a signed relative byte displacement to another six-byte record. An ordinary next-record link is `$0006`.
 
-This identity reflects the record itself.
+Editor topology and validation must resolve links **within their own route**. Route A links must not be joined to Route B/C records merely because an address/value coincides, and likewise for B and C.
 
-It is **not** the lap/checkpoint sequence.
+Descriptor-end boundary records/sentinels are protected from ordinary editing unless their purpose is specifically understood.
 
-## Logical Sequence
+## Route roles
 
-Normal game code uses:
+Current code/runtime interpretation:
 
-```text
-sequence = point[2] & $7F
-```
+- **Route A** — normal AI racing line.
+- **Route B** — alternate normal AI racing line.
+- **Route C** — used by CPU pit/service diversion; it also participates in the same route/progress machinery and should not be reduced to a decorative “pit line”.
 
-The editor previously called this progress/checkpoint ordinal; **Sequence** is now the normal UI term.
+When the AI decides it needs service, route selection explicitly moves to the third route descriptor at race `+$18`.
 
-The high bit:
-
-```text
-point[2] & $80
-```
-
-is separate metadata and remains unnamed.
-
-## Duplicate sequence values
-
-Multiple physical records can legitimately share one Sequence value.
-
-For example, geometrically separate points around route alternatives or pit entry may all represent the same logical race-progress step.
-
-Therefore:
-
-```text
-physical record count != logical lap-sequence length
-```
-
-and:
-
-```text
-record storage order != logical Sequence
-```
-
-The game finds nearby physical points and derives race progress from the Sequence value stored in those points.
-
-## Sequence Groups overlay
-
-Editor v0.11 can display a yellow Sequence Groups layer.
-
-It joins geographically related visible waypoints that share a Sequence value.
-
-The purpose is to show:
-
-```text
-different physical locations
-        ↓
-same logical progress step
-```
-
-These yellow lines are **not encoded game route links**.
-
-They should never be confused with the `+4.w` topology.
-
-## Relative Link
-
-At runtime the AI consumes `+4.w` directly:
-
-```asm
-ADDA.W 4(A0),A0
-```
-
-Thus:
-
-```text
-target = current_record_address + signed_link
-```
-
-Live Illinois evidence:
-
-```text
-record $1F96
-link   $0006
-target $1F9C
-```
-
-Examples observed:
-
-```text
-$0006 = +6 bytes   = +1 record
-$FF3A = -198 bytes = -33 records
-$0036 = +54 bytes  = +9 records
-$0018 = +24 bytes  = +4 records
-$FFE8 = -24 bytes  = -4 records
-```
-
-This is genuine graph/topology information.
-
-A route link is not necessarily a literal straight driving segment. It may act as a look-ahead or branch target.
-
-## Route-local display
-
-Editor v0.11 resolves displayed Route Links against the originating A/B/C descriptor.
-
-This prevents ambiguous descriptor-boundary aliases from being rendered as accidental A↔B↔C links.
-
-This is currently an **editor presentation safeguard**.
-
-Whether the retail engine ever intentionally allows a valid `+4.w` target to cross a descriptor boundary remains an open research question and should be checked before route resizing/compiler work.
-
-## Nearest-waypoint search
-
-Runtime `$B0C0`:
-
-- reads a descriptor start pointer;
-- examines physical six-byte records;
-- compares waypoint X/Y to the car's circuit-local coordinates;
-- advances in six-byte strides;
-- returns the selected physical record pointer.
-
-Subsequent AI logic then follows the record's relative Link.
-
-This is why physical waypoint storage and logical Sequence can be independent.
+This explains why A/B need not physically enter the pit lane on every track.
 
 ## Human lap/checkpoint validation
 
-Human-controlled cars also undergo nearest-waypoint/progress processing even though they do not use AI steering in the normal way.
+There is no evidence that the game needs a separate rectangular checkpoint table or checkpoint bitmap. Human-controlled cars still use nearest-route/progress processing even though they skip AI steering.
 
-The game's lap logic uses Sequence.
-
-A normal forward wrap is approximately:
+A forward lap is accepted when the progress value wraps from the latter part of the circuit back to the beginning, approximately:
 
 ```text
-new sequence < 4
-AND
-old sequence >= half of route maximum
+new progress < 4
+and
+old progress >= half of route maximum
 ```
 
-Opposite-direction wraps can reject/reduce progress.
+The reverse-direction wrap can decrement/reject progress.
 
-No separate rectangular checkpoint table or checkpoint bitmap has been established.
+Consequently the route progress values are critical authored race data. A visually plausible new circuit with incorrect progress sequencing can fail lap validation.
 
-Sequence is therefore gameplay-critical and not cosmetic editor metadata.
+## World/local to surface projection
 
-## Physical route sizes
+Runtime `$B082` / main `$A082` is the code-derived projection used to map the car/world coordinate representation into circuit/surface coordinates.
 
-Physical record counts vary substantially:
+The editor uses this rather than the superseded early affine guesses. Manual scale/offset controls are research aids only and are not part of the file format.
 
-| Circuit | A | B | C |
-|---|---:|---:|---:|
-| Illinois | 46 | 46 | 45 |
-| Indianapolis | 55 | 61 | 49 |
-| New Jersey | 56 | 67 | 47 |
-| West Canada | 63 | 67 | 66 |
-| South California | 76 | 77 | 53 |
-| East Canada | 68 | 70 | 54 |
-| Michigan | 71 | 77 | 71 |
-| Colorado | 77 | 73 | 71 |
-| North California | 49 | 46 | 42 |
-| Kentucky | 82 | 80 | 77 |
-
-Therefore a new physical point must **not** automatically require companion points on the other two routes.
-
-Illinois's observed logical sequence of approximately `0–33` is not evidence for only 34 physical waypoints; many physical records share logical sequence values.
-
-Whether every retail A/B/C descriptor shares the same complete sequence range must still be catalogued before the editor enforces that as a hard invariant.
-
-## Descriptor ranges
-
-| Circuit | Route | Start | End | Count |
-|---|---|---:|---:|---:|
-| Illinois | A | `$1F96` | `$20AA` | 46 |
-| Illinois | B | `$20AA` | `$21BE` | 46 |
-| Illinois | C | `$21BE` | `$22CC` | 45 |
-| Indianapolis | A | `$3946` | `$3A90` | 55 |
-| Indianapolis | B | `$3A90` | `$3BFE` | 61 |
-| Indianapolis | C | `$3BFE` | `$3D24` | 49 |
-| New Jersey | A | `$22CC` | `$241C` | 56 |
-| New Jersey | B | `$241C` | `$25AE` | 67 |
-| New Jersey | C | `$25AE` | `$26C8` | 47 |
-| West Canada | A | `$1108` | `$1282` | 63 |
-| West Canada | B | `$1282` | `$1414` | 67 |
-| West Canada | C | `$1414` | `$15A0` | 66 |
-| South California | A | `$15A0` | `$1768` | 76 |
-| South California | B | `$1768` | `$1936` | 77 |
-| South California | C | `$1936` | `$1A74` | 53 |
-| East Canada | A | `$26C8` | `$2860` | 68 |
-| East Canada | B | `$2860` | `$2A04` | 70 |
-| East Canada | C | `$2A04` | `$2B48` | 54 |
-| Michigan | A | `$1A74` | `$1C1E` | 71 |
-| Michigan | B | `$1C1E` | `$1DEC` | 77 |
-| Michigan | C | `$1DEC` | `$1F96` | 71 |
-| Colorado | A | `$3418` | `$35E6` | 77 |
-| Colorado | B | `$35E6` | `$379C` | 73 |
-| Colorado | C | `$379C` | `$3946` | 71 |
-| North California | A | `$30E2` | `$3208` | 49 |
-| North California | B | `$3208` | `$331C` | 46 |
-| North California | C | `$331C` | `$3418` | 42 |
-| Kentucky | A | `$2B48` | `$2D34` | 82 |
-| Kentucky | B | `$2D34` | `$2F14` | 80 |
-| Kentucky | C | `$2F14` | `$30E2` | 77 |
-
-For each normal descriptor:
+For 16.16 X/Z values with the vertical coordinate zero, the current specialised form used by race/grid/pit tooling is equivalent to:
 
 ```text
-end - start == count * 6
+x6 = x >> 10
+z6 = z >> 10
+denominator = $3200 + ((z6 * $31) >> 6)
+screenX = $168 + (x6 * $200) / denominator
+screenY = $80  - (z6 * $140) / denominator
 ```
 
-The exact `DBF` count/end ownership issue remains unresolved.
+Integer/truncation behaviour follows the original 68000 path.
 
-## Route A/B behaviour
+## Start grid positions
 
-A and B form alternative normal AI paths.
+The game derives four initial car positions from the track's start/grid origin rather than storing four independent absolute positions.
 
-Their geometric separation could contribute to different racing behaviour, but there is currently no proof of a simple relationship such as:
+Current code-derived local 16.16 offsets are:
 
 ```text
-A = easy
-B = hard
+Car 1  X -5   Y -2.125
+Car 2  X -5   Y +2.125
+Car 3  X -13  Y -2.125
+Car 4  X -13  Y +2.125
 ```
 
-Do not expose AI-skill labels in the editor until code proves them.
+When `race+$6A` is negative, the local X component is mirrored before the origin is added.
 
-## Pit/service behaviour
+The editor can therefore calculate the four grid positions from one origin plus orientation.
 
-CPU service logic explicitly uses Route C.
+## Pit/service target behaviour
 
-Four pit/service-slot records also exist per circuit, approximately 22 bytes each.
+Each track has four `$16` pit records; their detailed layout is documented in [[Race, Car and Pit Runtime Structures]].
 
-They include local/world service targets and direct screen/service-position information.
+The human player does not enter serviced state merely by touching pit geometry. A speed threshold also applies; service entry occurs only at approximately or below `$0100` in the game's speed representation.
 
-For the human player, simply crossing pit geometry does not enter service. A speed condition around `$0100` is also involved.
+AI service requests are driven by at least fuel-like and condition/damage-like state. Route C provides the diversion path to service.
 
-CPU service demand is influenced by at least:
+## Surface response and recovery
 
-- a fuel-like value initialised around `$7FFF`;
-- a condition/damage-like value initialised around `$0200`.
+The car movement/collision path consumes the track's +2/+3 resources:
 
-## Circuit direction
+- surface class 0 — ordinary response;
+- class 1 — collision/edge correction and +3 recovery-heading lookup;
+- class 2 — stronger slowdown;
+- class 3 — weaker slowdown.
 
-| Circuit | Direction |
-|---|---|
-| Illinois | Anticlockwise |
-| Indianapolis | Anticlockwise |
-| New Jersey | Anticlockwise |
-| West Canada | Clockwise |
-| South California | Clockwise |
-| East Canada | Clockwise |
-| Michigan | Anticlockwise |
-| Colorado | Clockwise |
-| North California | Anticlockwise |
-| Kentucky | Clockwise |
+The +3 byte field is indexed at 8×8 gameplay-pixel granularity and supplies a corrective direction when the car is on class 1.
 
-This agrees with the observed race-orientation states, but the actual `+$6A` field should remain preserved rather than replaced by a derived clockwise flag.
+## Authentic racing-car graphics
 
-## Current editor logical model
+The actual racing cars are **not** generic editor polygons or hardware sprites.
 
-For each ordinary waypoint:
+The current graphics investigation has located the normal racing-car graphics in resource `$38`. It contains an external frame table with **337 records / 336 drawable frames**, organised across heading and depth/size bands. The normal car set supports **32 heading directions** and three principal Y/depth size bands. Proven/reviewed rotation ranges include:
 
 ```text
-storedBytes[6]
-runtimeAddress
-route
-physicalIndex
-
-x
-sequenceByte
-sequence = sequenceByte & $7F
-sequenceFlag = sequenceByte & $80
-
-y
-link
-linkTarget
+40–71
+152–183
+264–295
 ```
 
-The editor:
+The source graphics use two planes with runtime colour/recolour handling, rather than four separate hand-drawn editor car icons.
 
-1. reads stored bytes;
-2. complements them;
-3. edits decoded logical fields;
-4. validates them;
-5. complements them again on write/export.
+The current Race-mode editor still draws `drawCarFootprint()` placeholder shapes for grid and pit cars. That is an implementation gap: finished Race mode should select and render authentic `$38` car frames using the real heading/depth and player-colour rules.
 
-## Current validation
+Do not infer car identity from a frame count or resemblance alone; the `$38` result comes from the dedicated graphics/consumer investigation.
 
-v0.11 can validate or warn about:
+## Standalone waypoint package component — design
+
+The current editor writes waypoint changes directly into its in-memory decompressed main image and can export a full modified `main.bin` or a JSON edit patch. That is useful for research but is not the preferred end-user workflow.
+
+A finished track package should include:
 
 ```text
-XOR encode/decode round trip
-link alignment to six-byte boundaries
-route-local displayed link resolution
-sequence 0..127
-separate preservation of bit 7
-sequence gaps
-different A/B/C sequence ranges
-descriptor boundaries/special records
+trackNN_waypoints.bin
 ```
 
-Different physical route counts are valid.
+containing the complete current A/B/C route state for that physical track, not merely the modifications made since the editor was opened.
 
-Sequence-range differences remain warnings until the retail invariants are fully catalogued.
+Import should:
+
+1. identify the physical track from the package/filename;
+2. write the route payload into the in-memory model or a package-owned route model;
+3. rebuild/repoint descriptors if the versioned format permits changed route lengths;
+4. reparse and validate route links/progress;
+5. redraw immediately.
+
+The first implementation may preserve retail route lengths. A later format can support relocated/larger route blocks for genuinely new tracks. Unknown bytes and descriptor metadata must be preserved until proved.

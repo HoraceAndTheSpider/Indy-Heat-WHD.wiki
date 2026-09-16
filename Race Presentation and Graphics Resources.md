@@ -1,206 +1,148 @@
 # Race Presentation and Graphics Resources
 
-This page records the non-track graphics banks used for race presentation and service activity. It is separate from the circuit background/foreground/surface/recovery resources because these are object/frame banks loaded and animated by runtime object descriptors.
+This page documents graphics used during a race: the shared race palette, BOB/race-object banks, authentic racing cars, flagman and currently identified status/pit graphics.
 
-The current investigation is incomplete: confirmed banks are documented as findings, while unresolved candidate banks remain clearly marked.
+For positions and race setup see [[Race, Car and Pit Runtime Structures]]. For car movement/route data see [[Waypoint, AI and Car Behaviour]].
 
-## Object descriptor structure
+## Rendering model
 
-The decompressed main contains small object descriptors which point into the resource directory. Confirmed examples use a 12-byte layout of the form:
+Race presentation uses planar bitmap objects/BOBs and the blitter path rather than treating all moving elements as hardware sprites.
 
-```text
-+00.l  currently zero in the examined descriptors
-+04.w  frame count
-+06.w  zero / unresolved
-+08.w  runtime pointer to resource-directory entry +2
-+0A.w  zero / unresolved
-```
+The established four-plane race-object record has a 12-byte header containing dimensions/origin/transparency/plane count. For four-plane race objects, header `+$08` is the transparent **source colour index**.
 
-Examples:
-
-| Resource | Main descriptor | Runtime descriptor | Frame count | Directory pointer |
-|---:|---:|---:|---:|---:|
-| `$08` | `$327C` | `$427C` | 64 | `$4D1C` |
-| `$0F` | `$339C` | `$439C` | 36 | `$4DB6` |
-| `$10` | `$330C` | `$430C` | 44 | `$4DCC` |
-| `$11` | `$3318` | `$4318` | 44 | `$4DE2` |
-
-The resource-directory pointer above targets the entry's sector field rather than the entry's ID word, which is why it is `entry+2`.
-
-## Self-describing frame format
-
-Several object resources parse exactly into the descriptor's stated frame count using a repeated frame structure.
-
-For the confirmed 4-plane service bank (`$08`):
+Opaque stored 4-bit pixels map into the five-plane race display in four colour bands:
 
 ```text
-+00.w  pixel width
-+02.w  pixel height
-+04.w  X anchor / hotspot field        exact rendering semantic still being named
-+06.w  Y anchor / hotspot field        exact rendering semantic still being named
-+08.w  frame metadata                  unresolved
-+0A.w  frame metadata                  unresolved
-+0C... plane data
+source  0–3   -> display  4–7
+source  4–7   -> display 12–15
+source  8–11  -> display 20–23
+source 12–15  -> display 28–31
 ```
 
-Rows are word-aligned to 16 pixels. For a 4-plane frame:
+Transparency is tested against the source index before this display mapping.
+
+These rules are established and should not be re-inferred from screenshots.
+
+## Racing palette
+
+The verified 32-colour race palette is present in the decompressed main image at main offset `$5534` in the current retail build. Its Amiga `$0RGB` words are:
 
 ```text
-rowBytes  = ceil(width / 16) × 2
-planeSize = rowBytes × height
-frameSize = 12 + planeSize × 4
+888 000 FDC FFF 333 666 999 CCC
+954 F81 FA6 FFA 449 77B 66C 88F
+AAF CCF F99 FCA C74 CB2 C90 DD0
+080 1B0 6D0 9F0 900 C00 B33 F00
 ```
 
-The 64 frames in resource `$08` parse from byte 0 to the exact decompressed end (`$1760` / 5984 bytes), which strongly validates this structure.
+The original Illinois `r1.iff` CMAP is the external rendering ground truth which first validated the palette.
 
-Resource `$10` also parses exactly into its stated 44 frames when treated as a **5-plane** frame bank. This is an important warning that object banks do not all use the same plane count.
+## Race-object banks `$05–$0F`
 
-## Resource `$08` — pit crew / PIT-sign bank
+Current strict whole-bank frame counts and semantic status:
 
-**Status: code-context + visual extraction confirmed.**
+| Resource | Frames | Current role | Confidence |
+|---:|---:|---|---|
+| `$05` | 304 | pit crew | established |
+| `$06` | 64 | car damage/debris effects | strong data/visual evidence |
+| `$07` | 11 | damaged-car smoke plume | strong; exact consumer linkage still being completed |
+| `$08` | 64 | PIT-board attendants | established |
+| `$09` | 56 | unresolved race-object bank | open |
+| `$0A` | 33 | high-damage car-on-fire overlay | user-confirmed in-game identity |
+| `$0B` | 26 | out-of-fuel overlay | user-confirmed association |
+| `$0C` | 25 | unresolved race-object bank | open |
+| `$0D` | 17 | speedometer | user-confirmed in-game identity |
+| `$0E` | 6 | speedometer / pit-status overlay | user-confirmed association; exact restoration/state role incomplete |
+| `$0F` | 36 | flagman / starting gun | established |
 
-Resource directory entry:
+Do not identify the unresolved banks solely from frame count or loose visual resemblance.
+
+## Flagman ground truth
+
+The user-supplied original `FlagMan.iff` established an exact renderer check. Resource `$0F`, frame 26 matches the supplied IFF at the proved placement/origin relationship.
+
+Frame 26 metadata:
 
 ```text
-resource ID     $08
-first sector    595
-sectors         4
-decompressed    $1760 = 5984 bytes
-object frames   64
-bitplanes       4
+stored width        10
+stored height       5
+x origin            5
+y origin            4
+planes              4
+transparent source  4
 ```
 
-The bank divides visually into four groups of 16 frames. Each group contains the same service/pit animation family in a different car colour, including clearly readable **PIT** boards and pit-crew figures.
+The displayed object is reconstructed through the established race-object mapping above.
 
-The descriptor is runtime `$427C`. Gameplay code writes this descriptor into the active object's graphics field in the service/pit control path, independently supporting the visual identification.
+The race record's `+$5C.w/+$5E.w` fields provide the screen position used by Race-mode placement.
 
-The four 16-frame groups align naturally with the four logical cars. Exact group-to-HAM/NOZ/CPU/LIZ palette assignment is still being checked and should not be frozen into the editor until confirmed.
+## Authentic racing cars — resource `$38`
 
-See the graphics checkpoint ZIP for `resource08_contact.png`.
+The normal racing-car graphics have been located in resource `$38` and should be used by the editor for grid/pit previews.
 
-## Resource `$0F` — flag man
+Key current findings:
 
-**Status: code + visual extraction confirmed.**
+- external frame table: 337 records / 336 drawable frames;
+- normal car graphics include 32 heading directions;
+- frames are grouped into three principal Y/depth size bands;
+- source graphics are two-plane and are recoloured/combined by runtime logic rather than being four independent fully coloured car banks;
+- representative 32-heading bands include frames 40–71, 152–183 and 264–295.
 
-Resource directory entry:
+This replaces the earlier unresolved “where are the cars?” question.
 
-```text
-resource ID     $0F
-first sector    614
-sectors         3
-decompressed    $0A90 = 2704 bytes
-object frames   36
-```
+### Editor implication
 
-The 36 extracted frames visibly show the race flag man in multiple flag/body positions.
+The current Race-mode editor still draws custom `drawCarFootprint()` polygons for grid and pit cars. Those are only temporary positional markers and are **not authentic game graphics**.
 
-Race setup performs the equivalent of:
+Finished Race mode should:
 
-```asm
-MOVE.W  race+$5C, object X
-MOVE.W  race+$5E, object Y
-MOVE.L  #$0000439C, object graphics descriptor
-```
+1. decode the `$38` car table/bank;
+2. choose the correct depth/size band for the projected Y/location;
+3. map the 16-bit heading/orientation to the correct one of 32 directions;
+4. apply the real player/car recolour rule;
+5. draw the authentic frame at the calculated grid or pit position;
+6. allow the established foreground/occlusion path to be represented correctly where appropriate.
 
-Runtime descriptor `$439C` is the 36-frame descriptor pointing to resource `$0F`. This closes the earlier uncertainty around `race+$5C/+5E`: they are the circuit-specific **flag-man position**.
+## Pit crew and PIT board
 
-The values are therefore legitimate future editor furniture coordinates rather than generic or unexplained object coordinates.
+Resource `$05` supplies pit-crew graphics and `$08` supplies PIT-board attendants/presentation. The pit record contains both world/service coordinates and direct screen coordinates; these two coordinate classes should not be conflated.
 
-See the graphics checkpoint ZIP for `resource15_flagman_contact.png`.
+The editor currently uses a proved `$05` frame as a positional preview and `$08` for the pit board. Exact animation-state selection can be refined independently of the position editor.
 
-## Resource `$06` — unresolved 64-frame small-object bank
+## Damage, fire, smoke and out-of-fuel overlays
 
-**Status: extracted; identity unresolved.**
+The current graphics work identifies:
 
-```text
-resource ID     $06
-first sector    592
-sectors         2
-decompressed    $08F0 = 2288 bytes
-object frames   64
-```
+- `$06` — damage/debris effects;
+- `$07` — damaged-car smoke plume;
+- `$0A` — high-damage car-on-fire overlay;
+- `$0B` — out-of-fuel overlay.
 
-The extracted frames are mostly tiny, narrow objects and fragments. They do not resemble the complete racing-car bank and should not be labelled as cars merely because the descriptor contains 64 frames.
+These are overlays/effects associated with the car state rather than the normal base racing-car frame bank.
 
-Current visual evidence also does not support interpreting this bank as the lap-number set.
+## Speedometer / status graphics
 
-## Resource `$07` — unresolved 11-frame bank
+Resource `$0D` is the speedometer bank; `$0E` is associated with speedometer/pit-status presentation.
 
-**Status: extracted; lap-number hypothesis rejected.**
+This proves the graphic source, but **does not yet prove the per-track screen anchor(s) or all update/state semantics**.
 
-```text
-resource ID     $07
-first sector    594
-sectors         1
-decompressed    $0254 = 596 bytes
-object frames   11
-```
+## Lap tower, lap digits and timer — still open
 
-The frame count initially made `0-9 + extra` an attractive lap-digit hypothesis. Extraction does **not** show a conventional numeric glyph set, so that hypothesis is now rejected.
+The current editor's synthetic `LAPS n` text in the top-left is not a representation of the game's real lap tower. It is only an editor convenience and should be removed once the real display path is integrated.
 
-The bank remains unresolved and is retained in the checkpoint for comparison.
+The remaining trace must identify:
 
-## Resource `$10` — unresolved 44-frame, 5-plane bank
+- lap tower/base graphic source if separate from the already catalogued banks;
+- X/Y anchor used for the tower;
+- lap-number/digit draw positions and whether they are offsets from that anchor;
+- speed/timer anchor and whether it shares the same per-track origin;
+- the race-record fields or associated table from which those positions are obtained.
 
-**Status: structure confirmed; identity unresolved.**
+Do not label nearby unknown race-record words as these coordinates until the draw path reads them.
 
-```text
-resource ID     $10
-first sector    617
-sectors         15
-decompressed    $2916 = 10518 bytes
-object frames   44
-bitplanes       5
-```
+Once proved, track-local presentation anchors belong in the versioned `trackNN_setup.bin`; the event lap count remains event-level.
 
-The frame parser reaches the decompressed end exactly when using five planes. The first frames are roughly car-sized (`14×17`, `15×17`, etc.), making this a high-priority candidate in the search for the racing-car graphics, but the visual identity has not yet been signed off.
+## Foreground/occlusion interaction
 
-Do not call it the car bank yet.
+Resource base+1 is a full-resolution one-bit foreground mask used by the drawing path around the car/BOB rendering routines. It enables moving objects to be masked by foreground scenery such as bridges and gantries.
 
-## Resource `$11` — unresolved matching 44-frame bank
-
-**Status: candidate; extraction still to be completed in the next research pass.**
-
-```text
-resource ID     $11
-first sector    632
-sectors         15
-decompressed    $2916 = 10518 bytes
-object frames   44
-```
-
-The identical decompressed size and frame count strongly suggest a paired relationship with resource `$10`. The exact role of the pair remains open pending extraction/consumer tracing.
-
-## Cars — current status
-
-The actual racing-car graphics have **not yet been conclusively identified**.
-
-Useful constraints now established:
-
-- resource `$06` is not a plausible complete car bank;
-- resource `$08` is the pit-service bank, not cars;
-- resource `$10/$11` are paired 44-frame banks and are strong candidates requiring visual confirmation;
-- car runtime records contain per-car graphics/pointer-like fields around `car+$20/+28/+2C`, giving a static route for tracing the eventual car bank without relying only on visual similarity.
-
-## Lap numbers — current status
-
-The lap-number graphics remain unresolved.
-
-Resource `$07` can now be removed from the candidate list because its 11 extracted frames are not a straightforward number set. The next search should follow the lap-counter draw routine/resource descriptor rather than scanning frame counts alone.
-
-## Editor implications
-
-No editor controls for grid/pits/flag furniture should be implemented until the required graphics are available in a stable decoded form.
-
-The eventual presentation layer should be able to render at least:
-
-- the four cars at the calculated starting-grid slots;
-- pit crew/PIT board at each service slot;
-- flag man at `race+$5C/+5E`;
-- lap-number display once its resource and placement are proved.
-
-The positions and the graphics should remain independently editable where the game stores them independently.
-
-## Verification checkpoint
-
-The accompanying graphics ZIP intentionally includes contact sheets before the full graphics catalogue is complete. This allows visual confirmation without risking loss of the research state during a long reverse-engineering thread.
+This is separate from the +2 collision/surface map. A bridge can therefore affect visual layering without necessarily being a collision boundary, and vice versa.

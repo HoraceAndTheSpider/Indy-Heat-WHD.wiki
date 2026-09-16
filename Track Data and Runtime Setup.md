@@ -1,68 +1,23 @@
 # Track Data and Runtime Setup
 
-This page describes the circuit resources and the runtime structures that connect them to the race engine. Waypoints, route choice, lap progress and pit/service behaviour are documented separately in [[Waypoint, AI and Car Behaviour]].
+This page describes the ten physical circuits, their four principal resources, the eleven retail event records, and the intended track-package/playlist model.
 
-## Disk and main game image
+For disk-loader details see [[Disk Image, Loader and Runtime Resource Map]]. For route and AI data see [[Waypoint, AI and Car Behaviour]]. For the `$82` event/race structure see [[Race, Car and Pit Runtime Structures]].
 
-The retail source is a standard **901,120-byte Amiga DD ADF**, but the game uses it primarily as a raw-sector resource store.
+## Physical tracks and retail resources
 
-The main packed block begins at disk offset:
-
-```text
-$002C00
-```
-
-It uses File Imploder-compatible compression (`EDAM`) and expands to:
+Each physical circuit uses four principal resource-directory entries:
 
 ```text
-$1206A bytes
+base+0  $C800        320×256 × 5-plane background artwork
+base+1  $2800/$2804  320×256 × 1bpp foreground/occlusion bitmap
+base+2  $1180        160×112 × 2bpp surface classification
+base+3  $0460        40×28 bytes recovery/heading field
 ```
 
-The decompressed main image is copied unchanged to runtime address `$1000`, therefore:
+The retail resource groups are:
 
-```text
-runtime address = main-image offset + $1000
-main-image offset = runtime address - $1000
-```
-
-This conversion is important when comparing disassembly, race-table pointers and editor offsets.
-
-## Resource directory
-
-The decompressed main contains a sequential resource directory at approximately main offset:
-
-```text
-$3C6A
-```
-
-Each entry is 22 bytes:
-
-```text
-+00.w  resource ID
-+02.w  first disk sector
-+04.w  sector count
-+06.l  decompressed size
-+0A.l  read / packed allocation field
-+0E.l  runtime pointer / state
-+12.l  allocation size
-```
-
-The editor locates and validates this table rather than relying only on the hard-coded retail-build address.
-
-## Circuit resource groups
-
-A normal circuit consists of four related resources:
-
-```text
-base+0   $C800        320×256 × 5-plane background artwork
-base+1   $2800/$2804  320×256 × 1bpp foreground / occlusion mask
-base+2   $1180        160×112 × 2bpp surface map
-base+3   $0460         40×28 × 8-bit collision-recovery field
-```
-
-Known retail groups are:
-
-| Circuit | Background | +1 | +2 | +3 |
+| Physical track | Background | Foreground | Surface | Recovery |
 |---|---:|---:|---:|---:|
 | Illinois | `$39` | `$3A` | `$3B` | `$3C` |
 | New Jersey | `$3D` | `$3E` | `$3F` | `$40` |
@@ -75,185 +30,213 @@ Known retail groups are:
 | North California | `$62` | `$63` | `$64` | `$65` |
 | Kentucky | `$66` | `$67` | `$68` | `$69` |
 
-The race/event table order is different from resource-group order, so circuits must be associated through the race record's resource pointers rather than by list position.
+Resource-array order is **not** the same as championship/event order.
+
+## User-facing Track 01–10 numbering
+
+Project and WHDLoad filenames should use a simple user-facing track number based on first championship occurrence:
+
+| Track ID | Track | Original event slot(s) | Resource base |
+|---:|---|---|---:|
+| 01 | Illinois | 1 | `$39` |
+| 02 | Indianapolis | 2, 11 | `$4D` |
+| 03 | New Jersey | 3 | `$3D` |
+| 04 | West Canada | 4 | `$41` |
+| 05 | South California | 5 | `$45` |
+| 06 | East Canada | 6 | `$49` |
+| 07 | Michigan | 7 | `$5A` |
+| 08 | Colorado | 8 | `$5E` |
+| 09 | North California | 9 | `$62` |
+| 10 | Kentucky | 10 | `$66` |
+
+This convention deliberately hides internal `resXX` and `rXX` numbering from ordinary users.
 
 ## Background artwork
 
-The `$C800` resource is exactly:
+The background resource is exactly:
 
 ```text
 320 × 256 × 5 bits = 51,200 bytes = $C800
 ```
 
-The five contiguous Amiga bitplanes produce the 32-colour circuit image. The editor uses the verified original 32-colour racing palette recovered from the Illinois `r1.iff` CMAP.
+It consists of five contiguous Amiga bitplanes (plane-major). The current editor can import a 320×256 ILBM/IFF, validate/remap it against the proven 32-colour racing palette, and export the `$C800` raw runtime resource.
 
-## Resource +1 — foreground / occlusion mask
+An editor-exported modified background has been confirmed working in-game through the v1.2 WHDLoad development slave.
 
-Resource `+1` is a full-resolution **320×256 1bpp mask** used by the drawing path to place the car behind foreground scenery such as bridges, gantries and other track furniture.
+## Foreground / occlusion bitmap (+1)
 
-For `$2804` variants the bitmap still begins at byte 0 and occupies the first `$2800` bytes. The additional four bytes are trailing data; they are not a prefix and must not shift the bitmap.
+Resource +1 is a 320×256 one-bit bitmap used by the car/BOB draw path to allow moving objects to pass behind bridges, gantries and other foreground scenery.
 
-Editor implication: the foreground layer is edited at true one-pixel resolution and the four trailing bytes are preserved.
+For `$2804` variants, the bitmap begins at byte 0 and occupies the first `$2800` bytes. The additional four bytes are trailing data; they are **not** a prefix.
 
-## Resource +2 — surface behaviour map
+## Surface classification (+2)
 
-Resource `+2` is code-proven as a packed **160×112 2bpp map** covering the 320×224 gameplay area. Each logical surface cell therefore covers **2×2 gameplay pixels**.
+Resource +2 is 160×112 logical cells packed at two bits per cell. Each cell covers 2×2 gameplay pixels over the 320×224 active race region.
 
-Packing is four two-bit cells per byte, high pair first.
-
-The current code-proven behaviour is:
+Current code-proven classes:
 
 ```text
-0  Normal / ordinary surface
-1  Edge / collision correction; invokes resource +3
-2  Slowdown A; stronger speed reduction
-3  Slowdown B; weaker speed reduction
+0  ordinary / no special surface response
+1  collision/edge correction path; invokes recovery heading
+2  stronger slowdown (speed -= speed >> 5)
+3  weaker slowdown   (speed -= speed >> 6)
 ```
 
-Classes 2 and 3 use different speed-reduction arithmetic. Class 1 is the important link to the recovery field described below.
+## Recovery / heading field (+3)
 
-## Resource +3 — collision-recovery direction field
-
-Resource `+3` is **not a bitmap** and is not the normal racing direction.
-
-It is exactly:
+Resource +3 is 40×28 bytes, one value per 8×8 gameplay cell. The lookup is approximately:
 
 ```text
-$0460 bytes = 1120 bytes = 40 × 28
+index = (x >> 3) + (y >> 3) * 40
 ```
 
-Each byte covers one **8×8 gameplay-pixel cell**. The lookup routine calculates:
+Class-1 surface handling uses this field to choose a corrective heading/direction.
+
+## Eleven event records, ten physical tracks
+
+The retail game contains eleven contiguous `$82` race/event records at main `$4902` / runtime `$5902`:
+
+| Event | Track | Resource base | Lap count (`+$28.w`) |
+|---:|---|---:|---:|
+| 1 | Illinois | `$39` | 8 |
+| 2 | Indianapolis | `$4D` | 8 |
+| 3 | New Jersey | `$3D` | 10 |
+| 4 | West Canada | `$41` | 10 |
+| 5 | South California | `$45` | 11 |
+| 6 | East Canada | `$49` | 10 |
+| 7 | Michigan | `$5A` | 9 |
+| 8 | Colorado | `$5E` | 10 |
+| 9 | North California | `$62` | 11 |
+| 10 | Kentucky | `$66` | 12 |
+| 11 | Indianapolis | `$4D` | 12 |
+
+The repeated Indianapolis record is important evidence about the data model: **a track asset and an event slot are not the same object**. The same physical resource group can be used twice with different event-local settings.
+
+The two Indianapolis records definitely share the same physical resource group. Whether all three waypoint-descriptor pointers/counts are byte-identical between event 2 and event 11 still needs an explicit comparison, so the wiki does not require a separate “Indianapolis 2” physical track merely on that basis.
+
+## Normal replacement mode — no playlist
+
+The simplest and most important WHDLoad behaviour is retained as the default:
+
+> **If no playlist file exists, do not alter the retail championship sequence.**
+
+In this mode:
 
 ```text
-index = (y >> 3) * 40 + (x >> 3)
+event 1  uses Track 01
+...
+event 10 uses Track 10
+event 11 uses Track 02 again
 ```
 
-and reads the byte through the circuit-specific pointer held at approximately:
+If `track03_*` external files are present, they replace New Jersey wherever Track 03 is naturally used. Missing files fall back to the untouched original data.
+
+This mode must remain fully usable even after playlist support is added.
+
+It also automatically preserves event-local data. In particular, event 2 Indianapolis remains 8 laps and event 11 Indianapolis remains 12 laps unless an explicit event-level override is requested.
+
+## Optional playlist — design
+
+An optional playlist is a higher-level event-to-track mapping. It is **not required** for ordinary track replacement.
+
+Conceptually:
 
 ```text
-A6+$429A
+event slot -> track library ID -> track assets
 ```
 
-The traced race-physics consumer reaches this lookup when the corresponding `+2` surface lookup returns **class 1 — Edge / collision**. The other surface classes follow different behaviour paths. This proves that `+3` is a collision/recovery field rather than a general road-direction field.
-
-### Angle representation — code-proven
-
-The stored byte is used directly as a **256-step circle value**. The steering/correction arithmetic uses the game's sine table and the quarter-turn (`+$40`) companion value to produce the two vector components.
-
-There is no stored display phase and no reverse-rotation option.
-
-After applying the game's screen Y convention, the circuit-view directions are:
+For example, four additional tracks could be reused across the eleven-event championship:
 
 ```text
-$00  → right
-$40  ↑ up
-$80  ← left
-$C0  ↓ down
+11, 12, 13, 14, 11, 13, 12, 14, 11, 12, 14
 ```
 
-Increasing the raw byte rotates the displayed direction anti-clockwise. One raw step is:
+or mixed with originals:
 
 ```text
-360 / 256 = 1.40625 degrees
+01, 11, 03, 12, 06, 13, 08, 14, 02, 05, 10
 ```
 
-The resulting correction vector is applied to the car when the class-1 recovery path is active. Its strength is tied to the car's current movement state rather than being merely a visual direction label.
+### Track library
 
-### Active and non-active stored cells
+- Track 01–10 are the ten original physical circuits, optionally overridden by external packages.
+- Track 11+ are additional external circuits.
+- Original Track 01–10 remain available even when additional tracks are installed.
+- Repeated track IDs are valid; the retail game already demonstrates physical-track reuse with Indianapolis.
 
-One `+3` cell covers an 8×8 region containing **16 of the 2×2 `+2` surface cells**.
+### Lap override
 
-For editor presentation:
+Lap count belongs to the **event**, not the reusable physical track.
 
-- a recovery cell is **active/relevant to the current surface layout** if at least one of those 16 surface cells is class 1;
-- a recovery cell with no class-1 intersection is still valid stored data, but the traced class-1 consumer cannot currently reach it at that location.
+The preferred playlist semantics are:
 
-The latter values must not be discarded. If the Surface layer is edited so that class 1 enters that 8×8 region, the existing recovery byte becomes relevant immediately.
+- no lap override on an entry → retain the original lap count of that championship event slot;
+- explicit lap override → replace `race+$28.w` for that event only.
 
-The editor therefore shows active recovery arrows at normal opacity and can retain non-active stored arrows at low opacity. This is a presentation distinction only; both are genuine bytes in the same `+3` resource.
+This makes the playlist additive rather than destructive and preserves the retail 8/12 Indianapolis distinction by default.
 
-See [[Circuit Editor Operations]] for editing controls.
+A precise binary `playlist.bin` record layout should be finalised only after the active-event selection hook is proved. A simple versioned fixed-entry format is sufficient; there is no need to modify the original resource directory to store the playlist.
 
-## Runtime circuit pointers
+## Native selector versus WHDLoad playlist
 
-Track setup stores the support-resource pointers at approximately:
+A separate original-game playlist table has **not** yet been proved. The retail data can be explained by the game walking/selecting among the eleven `$82` records directly.
+
+The external WHDLoad playlist does not depend on finding a native playlist table. What it does need is a reliable hook at the point where the game has selected the active race record.
+
+Once that point is proved, WHDLoad can:
+
+1. identify the current event slot;
+2. if no playlist exists, leave selection unchanged;
+3. if a playlist exists, resolve the selected track ID;
+4. use an original track's canonical race/resource pointers when the selected ID is 01–10;
+5. apply external assets when the selected track has overrides or is Track 11+;
+6. preserve the current event's original lap count unless an explicit playlist lap override is set.
+
+This provides track reordering/reuse without deleting the originals.
+
+## Track Package ZIP — intended normal editor format
+
+The normal user save/import unit should be a complete ZIP, for example:
 
 ```text
-A6+$4292  resource +1 foreground / occlusion
-A6+$4296  resource +2 surface map
-A6+$429A  resource +3 collision-recovery field
+IndyHeat_Illinois.zip
+    manifest.json
+    track01_background.bin
+    track01_foreground.bin
+    track01_surface.bin
+    track01_recovery.bin
+    track01_waypoints.bin
+    track01_setup.bin
 ```
 
-The background is the associated `base+0` `$C800` resource.
+The ZIP has two uses:
 
-## Race/event descriptor table
+- **Editor:** import it to restore the complete edited track state.
+- **WHDLoad:** extract its recognised BIN files into the game data directory.
 
-The retail race descriptor table begins at:
+`manifest.json` is editor metadata and is ignored by WHDLoad.
 
-```text
-main    $4902
-runtime $5902
-```
+The editor should export all components needed to recreate the track, not only files changed during the current session. WHDLoad, however, should treat each file independently and fall back to the retail data when an override is absent.
 
-Record size is exactly `$82` bytes. There are 11 race/event records because Indianapolis is used twice in the event sequence.
+## What belongs in `trackNN_setup.bin`
 
-The event order is:
+The current development `$68` setup file includes laps because it was designed as a direct compact copy of known race fields. The repeated Indianapolis event shows why that is not the ideal reusable-track format.
 
-1. Illinois
-2. Indianapolis
-3. New Jersey
-4. West Canada
-5. South California
-6. East Canada
-7. Michigan
-8. Colorado
-9. North California
-10. Kentucky
-11. Indianapolis again
+The versioned track setup should ultimately contain **track-local** data such as:
 
-The race record contains code-proven resource-directory pointers at `+$36`, `+$3A`, `+$3E` and `+$42`; these are the authoritative association between a race record and its circuit resource group.
+- flagman position;
+- start/grid origin and orientation;
+- four pit records;
+- proved track-specific race-presentation anchors (once the lap tower/timer trace is complete).
 
-The first `$24` bytes contain the three waypoint descriptors documented in [[Waypoint, AI and Car Behaviour]]. The full `$82` record — including the corrected `+$32.l` pit/service-block pointer, flag-man coordinates and all currently unknown fields — is documented in [[Race, Car and Pit Runtime Structures]].
+Lap count should be kept event-local: original event value in default mode, optional event override in a playlist.
 
-## Race-local coordinate fields
+The existing `$68` `rXX_setup.bin` format should be treated as a development/legacy format until this split is implemented.
 
-The race record also carries coordinate/orientation fields used when converting car state into race-local coordinates. These fields now form part of the complete structure map in [[Race, Car and Pit Runtime Structures]]:
+## Waypoint export/import
 
-```text
-race +$62.l  X / local origin
-race +$66.l  Y / local origin
-race +$6A.w  orientation / start-heading-related field
-```
+Waypoints currently live inside the decompressed main image. The finished workflow should expose a complete `trackNN_waypoints.bin` containing all three current routes for that physical track, rather than relying on a session-delta JSON patch or requiring users to save a full `main.bin`.
 
-Observed AI setup performs an X sign change depending on `+$6A`, then adds the race origins before waypoint processing. `+$6A` must therefore not be reduced to a simple bitmap-mirror flag.
+The editor should be able to import that component, write it back to its in-memory model, reparse the routes and immediately refresh the display. WHDLoad should apply the same component to the selected track at runtime.
 
-## World/local to gameplay projection
-
-The routine at approximately:
-
-```text
-main    $A082
-runtime $B082
-```
-
-projects internal world/local coordinates into the 320×224 gameplay/surface coordinate system. Collision probes use this projection immediately before the `+2` surface lookup.
-
-This code-derived projection also aligns the decoded waypoint locations with the road/surface data and supersedes the older fixed affine waypoint transforms used during early investigation.
-
-## Editing invariants
-
-A circuit editor must preserve the different native resolutions:
-
-```text
-background     320×256 artwork
-foreground     320×256, 1 pixel per bit
-surface        160×112, 2×2 gameplay pixels per cell
-recovery        40×28, 8×8 gameplay pixels per byte
-```
-
-Surface and recovery are related at runtime but remain separate resources. Changing a surface cell does not automatically rewrite the recovery byte, and changing a recovery byte does not change which surface cells invoke it.
-
-
-## Race object graphics
-
-Race presentation objects such as the flag man and pit crew are not part of the four per-circuit bitmap/support resources. They are separate self-describing object/frame banks referenced through runtime object descriptors. Their decoded formats and current resource identifications are documented in [[Race Presentation and Graphics Resources]].
+The exact versioned waypoint-BIN layout remains an implementation item on [[Further Investigation]].

@@ -1,105 +1,143 @@
 # Further Investigation
 
-This is the **single** wiki page for unresolved reverse-engineering work. Closed findings belong on the relevant technical page and should be removed from this ledger rather than repeated here.
+This is the **only** wiki page for genuinely open or incomplete work. When an item is proved, remove it from this page and integrate the finding into the relevant reference page.
 
-The starting-grid structure, pit-block ownership, logical pit-slot mapping, flag-man position and the pit-crew/flag-man graphics banks are no longer open interpretation items. Their current findings are documented in [[Race, Car and Pit Runtime Structures]] and [[Race Presentation and Graphics Resources]].
+## Event selection and optional playlist hook
 
-## Priority 1 — finish pit/service record semantics
+The retail game has eleven contiguous `$82` event/race records for ten physical tracks, with Indianapolis used for events 2 and 11. A separate native playlist/index table has not been proved.
 
-The circuit owns four exact `$16` pit records through `race+$32.l`, one per logical car index.
+Still required:
 
-Still resolve:
+- trace the code which selects the active `$82` record at race setup;
+- identify how the game advances from one event to the next;
+- identify championship completion/termination logic;
+- identify whether progression is a simple contiguous-record walk or uses another selector/table;
+- explicitly compare event 2 and event 11 Indianapolis route descriptors to confirm whether all waypoint pointers/counts are identical as expected;
+- establish the safest WHDLoad hook/register/pointer for optional external playlist resolution.
 
-- exact gameplay role of pit `+$08/+0C`, the secondary projected world/local coordinate pair;
-- exact meaning of pit `+$14`, the binary graphics/animation selector;
-- any relationship between those fields and approach, stopping, service, departure or pit-side orientation;
-- the precise human and AI consumers if more than one service controller path is involved.
+The external playlist feature does **not** require a native playlist table. The important requirement is a reliable active-event hook.
 
-A small live-memory test is acceptable here if static code cannot distinguish the remaining alternatives. Any requested test should specify one address/field, read/write/freeze type and the expected observable difference.
+First implementation should keep the native eleven-event championship length. Variable playlist length can be investigated later.
 
-## Priority 2 — finish the `$124` car record
+## Playlist binary format
 
-The car record size, physical bases, literal tags, logical index, Turbo inventory and grid coordinates are established.
+The design semantics are settled enough to guide implementation:
 
-Continue resolving the remaining fields in-place, especially:
+- playlist is optional;
+- no `playlist.bin` = untouched retail event sequence and event-local values;
+- entries select a track-library ID;
+- repeated track IDs are valid;
+- Track 01–10 represent the ten original physical tracks;
+- Track 11+ represent additional external tracks;
+- an optional per-event lap override may replace `race+$28.w`;
+- if the override is absent, preserve the original destination event's lap count.
 
-- the structured `$16`-stride family through the upper half of the record;
-- exact mapping of the shop/upgrade categories to the remaining stride fields;
-- presentation/HUD-related candidates around `+$50..+$5C`;
-- semantics of `car+$26`, including why value `$000D` suppresses Route-C substitution.
+The exact versioned binary header/record encoding should be fixed only after the event-selector hook is proved.
 
-Keep the `$124` car record separate from A5-relative AI/controller state.
+## Built-in-track reordering
 
-## Priority 3 — racing-car graphics
+A playlist cannot reorder original tracks merely by substituting resource files: route descriptors, pit pointers, grid/presentation data, resource pointers and display name are also attached to a race record.
 
-The graphics search is now constrained but incomplete.
+Trace and prototype the safest method for a playlist-selected original track:
 
-Established:
+- redirect the active race-record pointer to a canonical source record; or
+- copy only proved track-local fields into the destination event record; or
+- build a safe working record used by the track-setup routine.
 
-- resource `$08` is the 64-frame pit-crew/PIT-sign bank;
-- resource `$0F` is the 36-frame flag-man bank;
-- resource `$06` is not a plausible complete car bank;
-- resource `$07` is not the lap-digit bank;
-- resource `$10` is an exact 44-frame, 5-plane self-describing bank;
-- resource `$11` has the same decompressed size/frame count as `$10` and appears paired.
+Preserve destination-event fields (especially lap count) unless explicitly overridden.
 
-Next:
+## Additional track IDs (`track11+`)
 
-- complete visual extraction of `$10/$11`;
-- trace `car+$20/+28/+2C` and the race object draw path to identify the actual car graphics without relying only on appearance;
-- identify per-car palette/variant selection and frame-to-heading mapping.
+Prove a runtime strategy for tracks which do not correspond to any retail resource group.
 
-Do not start grid/car editor rendering until this is stable enough to reproduce the in-game cars accurately.
+Likely development path:
 
-## Priority 4 — lap-number graphics and lap-counter placement
+- use the selected event's normal resource loads as allocation/decrunch templates;
+- at the proved post-decrunch points replace the four resources with the selected external track files;
+- install external route/setup structures at the active-race setup hook;
+- avoid adding permanent entries to the original 108-entry resource directory unless later evidence makes that preferable.
 
-Resource `$07` has been eliminated as the simple `0-9 + extra` digit bank.
+Memory lifetime and maximum additional route-data size must be tested before claiming arbitrary-size custom routes.
 
-Trace the lap-counter draw routine to identify:
+## External +1/+2/+3 loading
 
-- the number/glyph resource;
-- frame/glyph encoding;
-- circuit-specific versus global screen coordinates;
-- whether the display uses individual digit objects or a precomposed counter bank.
+The external `$C800` background path is proven in-game. Complete equivalent replacement paths for:
 
-This should be completed before adding movable lap-counter furniture to the editor.
+- +1 foreground/occlusion `$2800/$2804`;
+- +2 surface `$1180`;
+- +3 recovery/heading `$0460`.
 
-## Priority 5 — second service meter and Route-C exception
+The loader must preserve four trailing bytes on `$2804` originals where the package only replaces the `$2800` bitmap, or define a full-resource package size explicitly.
 
-Close the remaining service-state questions:
+## Standalone waypoint BIN
 
-- exact player-facing semantic of A5 `+$2D2`;
-- why `car+$26 == $000D` suppresses Route-C substitution;
-- whether either is directly represented by a HUD graphic or indicator.
+Define and implement a versioned `trackNN_waypoints.bin` which round-trips complete A/B/C route data without requiring a full modified main image.
 
-## Priority 6 — fixed HUD layout
+Initial version may keep original descriptor sizes. A later version should support relocated/resized route blocks for genuinely new circuits while preserving descriptor metadata and boundary/sentinel behaviour.
 
-Locate the global screen coordinates and draw routines for:
+Add editor import, no-op round-trip tests and WHDLoad application tests.
 
-- speedometer;
-- fuel display/bar;
-- Turbo display/bar.
+## Versioned track setup
 
-These appear visually fixed across circuits and should be treated as **global HUD layout** unless code proves a track-specific dependency.
+Replace the current development `$68` race-number setup file with a physical-track-oriented `trackNN_setup.bin`.
 
-Long-term editor support can expose these separately from circuit furniture.
+The new format should exclude event-only lap count and retain/provide:
 
-## Priority 7 — Route A/B strategy
+- flagman position;
+- grid origin/orientation;
+- four pit records;
+- proved track-local race-presentation coordinates.
 
-A and B are established as alternative normal AI racing lines. Complete the exact conditions that cause the AI to choose or swap between them, including any traffic, avoidance, randomness or state-dependent behaviour.
+Keep backwards compatibility with the current `$68` development loader only as long as useful during transition.
 
-Do not reopen Route C or the AI Turbo-marker interpretation unless contradictory code/runtime evidence appears.
+## Race presentation coordinates
 
-## Priority 8 — game injection / rebuild
+Trace the real consumer/draw path for:
 
-The browser editor can modify decompressed resources, but the retail ADF still requires a safe game-side injection or rebuild route.
+- lap tower position;
+- lap number/digit positioning;
+- timer position;
+- speedometer position;
+- relationship, if any, between those positions and a shared per-track anchor.
 
-Continue with:
+Do not assign semantics to unresolved race-record words merely because they are spatially near `+$5C..+$6A`.
 
-- WHDLoad development loading of edited external resources;
-- validation of edited Surface/Foreground/Recovery and later race-furniture data in-game;
-- eventual File Imploder recompression / ADF rebuilding if original-format output is required.
+Once proved, integrate them into [[Race, Car and Pit Runtime Structures]] and [[Race Presentation and Graphics Resources]], and add the track-local values to the versioned setup component.
 
-## Research discipline
+## Authentic car rendering in the editor
 
-For each item above, move confirmed results into the appropriate canonical page as soon as they are proved. This page should contain only unresolved work and should not become a second copy of the findings pages.
+Resource `$38` is now identified as the normal racing-car bank, but Race mode still uses placeholder polygons.
+
+Complete:
+
+- exact heading-to-frame mapping for all 32 directions;
+- depth/Y band selection;
+- player/car recolouring;
+- origin/placement rules for grid and pit previews;
+- editor regression tests against extracted `$38` reference frames.
+
+Remove `drawCarFootprint()` from normal Race-mode presentation once the real renderer is ready.
+
+## Remaining race-object consumers
+
+Complete exact consumer/state traces for unresolved or partly resolved banks, especially `$09`, `$0C`, and the detailed `$0E` speedometer/pit-status restoration role.
+
+## Race-record unknown fields
+
+Keep unresolved bytes raw. In particular:
+
+- prove `race+$2A.w` before assigning a user-facing name;
+- catalogue the currently unknown region between the resource references and proved flag/grid fields;
+- determine which values are physical-track-local versus event-local.
+
+This distinction matters to safe playlist remapping.
+
+## Variable championship length
+
+After the fixed eleven-slot playlist works reliably, investigate whether championship termination can be safely parameterised so a playlist can contain fewer or more than eleven events.
+
+Do not make this a dependency for the initial playlist feature; track reuse within the native eleven-event structure already solves the main custom-track use case.
+
+## Original-format repacking
+
+External WHDLoad assets are the primary development/deployment path. Original File Imploder recompression and ADF repacking can be revisited later if a standalone patched-disk distribution path is desirable.

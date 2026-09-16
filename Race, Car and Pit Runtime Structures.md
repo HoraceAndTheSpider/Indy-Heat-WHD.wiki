@@ -1,304 +1,189 @@
 # Race, Car and Pit Runtime Structures
 
-This page is the canonical offset-level reference for the principal race and car data blocks used by the Amiga version of **Indy Heat**. It is intentionally more explicit than the behavioural pages: unknown fields are retained in-place rather than omitted, so later reverse-engineering can refine the same structure without losing the surrounding layout.
+This page documents the main `$82` race/event structure, the proved track/grid/pit fields and their editor/WHDLoad implications.
 
-For behaviour, route choice and waypoint semantics see [[Waypoint, AI and Car Behaviour]]. For circuit resources and projection see [[Track Data and Runtime Setup]].
+For circuit resources and event ordering see [[Track Data and Runtime Setup]]. For route records see [[Waypoint, AI and Car Behaviour]]. For visible race graphics see [[Race Presentation and Graphics Resources]].
 
-## Evidence convention
+## Race/event table
 
-- **Code-proven** — directly demonstrated by 68000 reads/writes and data flow.
-- **Data-derived** — structure/value pattern is demonstrated across retail records but exact gameplay meaning is not yet fully traced.
-- **Strong inference** — code context and/or geometry strongly constrain the meaning, but one semantic detail remains unresolved.
-- **Unknown** — location/size is known but a stable semantic name has not yet been earned.
-
-## Race/event record
-
-The retail race table begins at:
+The retail game contains eleven records beginning at:
 
 ```text
-main image   $4902
-runtime      $5902
-record size  $82 bytes
-records      11
+main image $4902
+runtime    $5902
+record size $82
+record count 11
 ```
 
-There are ten unique circuits, with Indianapolis used for both the ordinary and final Indianapolis events.
-
-### Complete `$82` layout
-
-| Offset | Size | Status | Meaning |
-|---|---:|---|---|
-| `+$00` | `$0C` | Code-proven | Route A waypoint descriptor |
-| `+$0C` | `$0C` | Code-proven | Route B waypoint descriptor |
-| `+$18` | `$0C` | Code-proven | Route C / service waypoint descriptor |
-| `+$24` | `.w` | Unknown | Race parameter; retained raw |
-| `+$26` | `.w` | Unknown | Race parameter; retained raw |
-| `+$28` | `.w` | Code/data-proven | Race lap count |
-| `+$2A` | `.w` | Data/code-proven | Event/race ordinal |
-| `+$2C` | `.w` | Unknown | Race gameplay/position parameter |
-| `+$2E` | `.w` | Unknown | Race gameplay/AI parameter |
-| `+$30` | `.w` | Unknown | Race gameplay/position parameter |
-| `+$32` | `.l` | Code-proven | Pointer to this circuit's four-record pit/service block |
-| `+$36` | `.l` | Code-proven | Background resource-directory pointer |
-| `+$3A` | `.l` | Code-proven | Foreground/occlusion resource-directory pointer |
-| `+$3E` | `.l` | Code-proven | Surface-map resource-directory pointer |
-| `+$42` | `.l` | Code-proven | Recovery-direction resource-directory pointer |
-| `+$46` | `.l` | Code-proven structure | Race-specific object/load descriptor pointer; exact higher-level role varies with setup |
-| `+$4A` | `.w` | Unknown | Associated race setup parameter |
-| `+$4C` | `.w` | Unknown | Associated race setup parameter |
-| `+$4E` | `.w` | Unknown | Associated race setup parameter |
-| `+$50` | `.w` | Code-context / data-derived | Car/upgrade/economy setup parameter |
-| `+$52` | `.w` | Code-context / data-derived | Car/upgrade/economy setup parameter |
-| `+$54` | `.w` | Code-context / data-derived | Car/upgrade/economy setup parameter |
-| `+$56` | `.w` | Code-context / data-derived | Car/upgrade/economy setup parameter |
-| `+$58` | `.w` | Code-context / data-derived | Car/upgrade/economy setup parameter |
-| `+$5A` | `.w` | Code-context / data-derived | Car/upgrade/economy setup parameter |
-| `+$5C` | `.w` | Code + graphics proven | Flag-man object X position |
-| `+$5E` | `.w` | Code + graphics proven | Flag-man object Y position |
-| `+$60` | `.w` | Unknown | Signed race parameter |
-| `+$62` | `.l` | Code-proven | Race/local X origin, 16.16 |
-| `+$66` | `.l` | Code-proven | Race/local Y origin, 16.16 |
-| `+$6A` | `.w` | Code-proven transform | Local-X orientation control used when transforming car coordinates |
-| `+$6C` | `.l` | Unknown binary/state field | Retail values are `0` or `$FFFFFFFF` |
-| `+$70` | `$12` | Code/data-proven | Displayed race name / alignment text |
-
-The earlier loose description of a pit pointer at `+$34.w` should be retired. The code performs a **longword** load from `race+$32`, so `+$32.l` is the correct field.
-
-## Waypoint descriptor sub-structure
-
-Each of the first three 12-byte blocks is:
+Record order:
 
 ```text
-+00.l  runtime start pointer
-+04.l  runtime end/boundary pointer
-+08.w  ordinary record count
-+0A.w  metadata word
+1  Illinois
+2  Indianapolis
+3  New Jersey
+4  West Canada
+5  South California
+6  East Canada
+7  Michigan
+8  Colorado
+9  North California
+10 Kentucky
+11 Indianapolis
 ```
 
-The ordinary waypoint records referenced by these descriptors are the separately documented six-byte complemented records.
-
-## Grid/start placement
-
-There is **no four-position per-circuit starting-grid table**.
-
-The four cars receive fixed race-local offsets in their car records. Those offsets are transformed using the race record's common origin/orientation:
-
-```asm
-MOVE.L  car+$68,D0
-TST.W   race+$6A
-BPL      .normal_x
-NEG.L    D0
-.normal_x:
-ADD.L    race+$62,D0
-
-MOVE.L  car+$6C,D1
-ADD.L    race+$66,D1
-```
-
-The fixed retail starting offsets are:
-
-| Logical car | `car+$68` X | `car+$6C` Y |
-|---|---:|---:|
-| HAM | `-5.0000` | `-2.1250` |
-| NOZ | `-5.0000` | `+2.1250` |
-| CPU | `-13.0000` | `+2.1250` |
-| LIZ | `-13.0000` | `-2.1250` |
-
-This means the circuit-specific grid definition is effectively:
+The resource base linked by each record is:
 
 ```text
-race start origin/orientation
-    +
-fixed four-car local slot geometry
+$39, $4D, $3D, $41, $45, $49, $5A, $5E, $62, $66, $4D
 ```
 
-rather than four unrelated per-track screen positions.
+The repeated `$4D` is direct evidence that an event record and a physical track are distinct objects.
 
-## Race values useful for editor/research validation
+## Current field map
 
-The following fields are especially useful when comparing circuits:
+The following offsets are sufficiently established for editor/runtime use:
 
-| Event | Laps `+$28` | Pit block `+$32` | Flag X `+$5C` | Flag Y `+$5E` | X origin `+$62` | Y origin `+$66` | `+$6A` |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Illinois | 8 | `$00005FA2` | 201 | 176 | `-$003F0000` | `-$00190000` | `$0000` |
-| Indianapolis | 8 | `$000061B2` | 175 | 172 | `-$00450000` | `-$00160000` | `$0000` |
-| New Jersey | 10 | `$00005FFA` | 195 | 88 | `-$00440000` | `+$00050000` | `$0000` |
-| West Canada | 10 | `$00005E9A` | 191 | 102 | `-$00400000` | `+$00130000` | `$8000` |
-| South California | 11 | `$00005EF2` | 83 | 201 | `-$00560000` | `-$00250000` | `$8000` |
-| East Canada | 10 | `$00006052` | 269 | 119 | `-$002A0000` | `+$00090000` | `$0000` |
-| Michigan | 9 | `$00005F4A` | 215 | 209 | `-$00340000` | `-$00290000` | `$0000` |
-| Colorado | 10 | `$0000615A` | 49 | 174 | `-$00680000` | `-$00160000` | `$8000` |
-| North California | 11 | `$00006102` | 159 | 199 | `-$00480000` | `-$00250000` | `$0000` |
-| Kentucky | 12 | `$000060AA` | 165 | 122 | `-$00420000` | `+$00050000` | `$8000` |
-| Indianapolis final | 12 | `$000061B2` | 175 | 172 | `-$00450000` | `-$00160000` | `$0000` |
+| Offset | Size | Meaning | Status |
+|---:|---:|---|---|
+| `+$00` | `$0C` | Route A descriptor | code/data proven |
+| `+$0C` | `$0C` | Route B descriptor | code/data proven |
+| `+$18` | `$0C` | Route C descriptor | code/data proven |
+| `+$28` | word | event lap count | code/editor proven |
+| `+$2A` | word | unresolved event/race field | open |
+| `+$32` | long | pointer to four pit records | code/editor proven |
+| `+$36` | long | background resource-directory reference/pointer | data/code proven |
+| `+$3A` | long | +1 foreground resource reference | data/code proven |
+| `+$3E` | long | +2 surface resource reference | data/code proven |
+| `+$42` | long | +3 recovery resource reference | data/code proven |
+| `+$5C` | word | flagman screen X | editor/runtime proven |
+| `+$5E` | word | flagman screen Y | editor/runtime proven |
+| `+$62` | long | start/grid world X, 16.16 | code/editor proven |
+| `+$66` | long | start/grid world Y, 16.16 | code/editor proven |
+| `+$6A` | word | start orientation/mirroring word | code/editor proven |
+| `+$70..+$81` | 18 bytes | display-name field in retail build | data-derived/editor parsed |
 
-The final Indianapolis event reuses the same circuit/pit/grid origins as ordinary Indianapolis but raises the lap count from 8 to 12. This is one of the clearest data-derived confirmations of `+$28` as laps.
+Bytes/words not listed here must not be assigned friendly semantics merely to make the editor appear complete.
 
----
+## Lap counts and repeated Indianapolis
 
-# Car runtime record
+The event lap counts (`+$28.w`) are:
 
-Four persistent car records are allocated in one contiguous A6-relative area. Each is exactly:
+| Event | Track | Laps |
+|---:|---|---:|
+| 1 | Illinois | 8 |
+| 2 | Indianapolis | 8 |
+| 3 | New Jersey | 10 |
+| 4 | West Canada | 10 |
+| 5 | South California | 11 |
+| 6 | East Canada | 10 |
+| 7 | Michigan | 9 |
+| 8 | Colorado | 10 |
+| 9 | North California | 11 |
+| 10 | Kentucky | 12 |
+| 11 | Indianapolis | 12 |
+
+The second Indianapolis therefore cannot safely be modelled as “the same race record appears again”. It is a second **event configuration** which reuses the same physical track.
+
+For future packaging, this is the reason lap count should remain event-level rather than be inseparably stored in a reusable Track 02 setup file.
+
+## Pit block
+
+`race+$32.l` points to four contiguous pit records.
 
 ```text
-$124 bytes
+pit record size  $16
+record count     4
+block size       $58
 ```
 
-Physical memory order is not the same as logical/pit index order.
-
-| Physical order | A6-relative base | Tag at `+$10` | Logical index `+$30` |
-|---:|---:|---|---:|
-| 0 | `A6+$3DDA` | `HAM` | 0 |
-| 1 | `A6+$3EFE` | `CPU` | 2 |
-| 2 | `A6+$4022` | `NOZ` | 1 |
-| 3 | `A6+$4146` | `LIZ` | 3 |
-
-The `$124` stride is exact:
+Current field interpretation:
 
 ```text
-$3EFE - $3DDA = $124
-$4022 - $3EFE = $124
-$4146 - $4022 = $124
++00.l  service world X, 16.16
++04.l  service world Y, 16.16
++08.l  pit-board world X, 16.16
++0C.l  pit-board world Y, 16.16
++10.w  direct screen/service X
++12.w  direct screen/service Y
++14.w  slot/side/control word (exact friendly semantic not fully named)
 ```
 
-## Known car fields
+The world coordinates use the same projection family as other race positions. Direct screen coordinates are used by pit animation/presentation handling.
 
-The complete record is retained as a `$124` structure even though many fields remain unnamed. The currently established fields are:
+## Start/grid origin
 
-| Offset | Size | Status | Meaning |
-|---|---:|---|---|
-| `+$00..+$0F` | `$10` | Unknown | Runtime car state/pointers |
-| `+$10` | `.l` | Code-proven | Four-byte literal identifier (`HAM\0`, `NOZ\0`, `CPU\0`, `LIZ\0`) |
-| `+$14..+$17` | `$04` | Unknown | Runtime state |
-| `+$18` | `.w` | Code-proven write; semantic open | Per-car initial parameter |
-| `+$1A..+$1F` | `$06` | Unknown | Runtime state |
-| `+$20` | `.l` | Code-proven write; semantic open | Per-car pointer/address-like initial value |
-| `+$24..+$25` | `$02` | Unknown | Runtime state |
-| `+$26` | `.w` | Code-proven consumer | Car state which can suppress Route-C substitution when equal to `$000D` |
-| `+$28` | `.l` | Code-proven write; semantic open | Per-car pointer/address-like initial value |
-| `+$2C` | `.l` | Code-proven for human cars; semantic open | Per-car pointer/address-like initial value |
-| `+$30` | `.w` | Code/data-proven | Logical car index `0..3`; this is not physical memory order |
-| `+$32..+$33` | `$02` | Unknown | Runtime state |
-| `+$34` | `.w` | Code-proven | Turbo stock/inventory consumed by AI Turbo use |
-| `+$36..+$4F` | `$1A` | Unknown/partially consumed | Runtime driving/service state |
-| `+$50` | `.w` | Initialised for human car records | Presentation/state parameter, exact role open |
-| `+$52` | `.w` | Initialised for human car records | Presentation/state parameter, exact role open |
-| `+$54..+$55` | `$02` | Unknown | Runtime state |
-| `+$56` | `.w` | Code-proven write; likely presentation-related | Human/CPU values form a regular sequence; exact role open |
-| `+$58..+$59` | `$02` | Unknown | Runtime state |
-| `+$5A` | `.w` | Code-proven write; likely presentation-related | Values increment regularly across cars; exact role open |
-| `+$5C` | `.w` | Written for human cars | Strong HUD/presentation candidate; CPU is treated differently; not yet promoted to final semantic name |
-| `+$5E..+$67` | `$0A` | Unknown | Runtime state |
-| `+$68` | `.l` | Code-proven | Race-local X position / starting-grid offset, 16.16 |
-| `+$6C` | `.l` | Code-proven | Race-local Y position / starting-grid offset, 16.16 |
-| `+$70..+$89` | `$1A` | Partially structured | Runtime / upgrade-family area |
-| `+$8A` | `.w` | Code/data-proven family | Upgrade value 1 |
-| `+$8C..+$9F` | `$14` | Partially structured | Upgrade-family block |
-| `+$A0` | `.w` | Code/data-proven family | Upgrade value 2 |
-| `+$A2..+$B5` | `$14` | Partially structured | Upgrade-family block |
-| `+$B6` | `.w` | Code/data-proven family | Upgrade value 3 |
-| `+$B8..+$CB` | `$14` | Partially structured | Upgrade-family block |
-| `+$CC` | `.w` | Code-proven | MPG upgrade value |
-| `+$CE..+$E1` | `$14` | Partially structured | Upgrade-family block |
-| `+$E2` | `.w` | Code/data-proven family | Upgrade value 5 |
-| `+$E4..+$123` | `$40` | Structured continuation / AI profile area | Several fields continue with a `$16` stride; individual meanings remain under investigation |
+`+$62.l` and `+$66.l` define the 16.16 start-grid origin. `+$6A.w` controls orientation/mirroring used when constructing the four starting car positions.
 
-The sequence `+$8A,+$A0,+$B6,+$CC,+$E2` is separated by an exact `$16` stride. The shop strings identify the upgrade categories as Turbo, Brakes, Tyres, Crew, MPG and Engine, but only fields with direct consumers should be assigned a specific category in the offset table. `+$CC = MPG` is already code-proven.
-
-## Initial per-car writes relevant to layout
-
-The retail setup explicitly writes:
+The four code-derived local offsets are:
 
 ```text
-HAM  +$30 = 0   +$68 = -5.0    +$6C = -2.125
-NOZ  +$30 = 1   +$68 = -5.0    +$6C = +2.125
-CPU  +$30 = 2   +$68 = -13.0   +$6C = +2.125
-LIZ  +$30 = 3   +$68 = -13.0   +$6C = -2.125
+(-5,  -2.125)
+(-5,  +2.125)
+(-13, -2.125)
+(-13, +2.125)
 ```
 
-This provides a clean distinction between **logical car index** and **physical memory order**.
+A negative orientation mirrors local X before the origin is added.
 
----
+The start grid should therefore be edited as one origin/orientation plus its derived cars, not four unrelated coordinates.
 
-# Pit/service block
+## Flagman
 
-`race+$32.l` points to a circuit-specific block of exactly:
+`+$5C.w` and `+$5E.w` are direct screen coordinates for the flagman/starting-gun presentation. The authentic flagman graphics are in resource `$0F`; see [[Race Presentation and Graphics Resources]].
+
+## Current `$68` compact setup file
+
+The current editor/development slave uses a compact `$68` payload:
 
 ```text
-$58 bytes = 4 × $16-byte records
+$00.w   lap count
+$02.w   flag X
+$04.w   flag Y
+$06.l   start X
+$0A.l   start Y
+$0E.w   start orientation
+$10..$67 four raw $16-byte pit records
 ```
 
-Indianapolis and the final Indianapolis event deliberately share the same block.
+This format round-trips the currently editable race/grid/pit fields and has a simple WHDLoad loader.
 
-## `$16` pit-slot record
+It is a useful **development format**, but it should not become the final reusable-track contract unchanged because it mixes event-level laps with physical-track setup.
 
-| Offset | Size | Status | Meaning |
-|---|---:|---|---|
-| `+$00` | `.l` | Code-proven | Primary pit movement target X, 16.16 |
-| `+$04` | `.l` | Code-proven | Primary pit movement target Y, 16.16 |
-| `+$08` | `.l` | Code-proven coordinate type | Secondary pit world/local X, 16.16; exact gameplay role still open |
-| `+$0C` | `.l` | Code-proven coordinate type | Secondary pit world/local Y, 16.16; exact gameplay role still open |
-| `+$10` | `.w` | Code-proven object position | Direct service/display X |
-| `+$12` | `.w` | Code-proven object position | Direct service/display Y |
-| `+$14` | `.w` | Code-proven selector use | Binary service graphics/animation selector; exact side/orientation meaning still open |
+## Proposed versioned reusable setup
 
-The primary pair is used as a genuine movement target: the service controller repeatedly closes distance towards it and ultimately snaps to it.
+For track packages, `trackNN_setup.bin` should contain physical-track-local setup, including:
 
-The secondary pair is separately passed through the established `$B082` world/local projection routine. This proves it is another world/local point, but it should **not yet** be labelled "pit exit", "crew position" or similar without the remaining consumer trace.
+- flagman screen position;
+- start/grid origin and orientation;
+- pit/service records;
+- any subsequently proved track-local lap-tower/timer/speedometer anchors.
 
-`+$10/+12` are copied directly into object coordinates rather than being passed through the world projection.
+Event lap count should be resolved separately:
 
-## Pit slot → car mapping
+- no playlist → preserve the retail event slot's `+$28.w`;
+- playlist without lap override → preserve the retail destination event's lap count;
+- playlist with lap override → apply that event-specific value.
 
-The runtime uses the logical car index to select the `$16` record, establishing:
+This keeps Track 02 Indianapolis reusable while preserving event 2 = 8 laps and event 11 = 12 laps by default.
 
-```text
-slot 0  HAM
-slot 1  NOZ
-slot 2  CPU
-slot 3  LIZ
-```
+## Playlist implementation implications
 
-This mapping follows `car+$30`, not physical car-record memory order.
+A playlist which only changes external resource filenames is insufficient for reordering **built-in** tracks, because an event record also owns route descriptors, pit pointer, grid/presentation fields and resource references.
 
----
+The safest target is therefore to hook the point where the active `$82` race record has been selected. For a playlist-selected original track, WHDLoad can redirect to or populate the active track-specific structures from that original track's canonical event record, while preserving destination-event state such as lap count unless overridden.
 
-# AI/controller state is a separate structure
+For a Track 11+ external track, the same hook provides the moment to install external routes/setup and arrange the four external circuit resources.
 
-Do not merge A5-relative AI/controller fields into the `$124` car record. The game keeps a separate current-car/controller state block.
+Exactly how the original game advances/selects the current record is still open; do not hard-code an assumed global race-index variable until the code path is proved.
 
-Useful established A5-relative fields include:
+## Display name
 
-| Offset | Status | Meaning |
-|---|---|---|
-| `+$232.l` | Code-proven | Pointer to the current `$124` car record |
-| `+$246.w` | Code-proven consumer | Movement/speed scalar used by recovery/vector logic |
-| `+$250.l` | Code-proven | Transformed/current local X used by AI/physics |
-| `+$258.l` | Code-proven | Transformed/current local Y used by AI/physics |
-| `+$2D2` | Code-proven service consumer | Second depletion/condition meter; exact player-facing semantic still open |
-| `+$2DE` | Code-proven flags | Contains the state bit which selects Route C / service behaviour |
-| `+$2E4` | Code-proven | Fuel/range accumulator tied to MPG behaviour |
+The retail parser finds an 18-byte printable display field at `+$70..+$81`; `<` and `@` are used as alignment/fill glyphs in the retail strings.
 
-The relationship is therefore:
+When a playlist selects a different built-in/custom physical track for an event slot, the displayed track name should follow the selected track, not the destination event's old name. The editor/package manifest can provide a custom display name for Track 11+ while the original names can be derived from their retail records.
 
-```text
-persistent car record (`car+...`)
-        ↓ current-car pointer
-AI/controller state (`A5+...`)
-        ↓ race origin/orientation transform
-current race/physics coordinates
-```
+## Unknown fields
 
-Keeping those structures separate avoids misleading names such as treating `A5+$250` as another copy of `car+$68`.
+The record still contains unresolved areas, particularly between the resource-pointer block and the proved flag/grid fields. Do not assume these are lap-tower/timer coordinates simply because they are nearby.
 
-## Remaining structure work
-
-The open items are deliberately narrow:
-
-- name the exact semantic role of pit `+$08/+0C`;
-- name the binary pit selector at `+$14`;
-- resolve more of the `$124` car record, especially the structured `$16`-stride region;
-- close the `car+$26 == $000D` Route-C suppression case;
-- identify the second service/depletion meter at `A5+$2D2` precisely.
-
-These should update this page in-place rather than creating parallel research logs.
+The lap tower, lap digits and speed/timer presentation must be traced from their real draw/update consumers before those fields are promoted into `trackNN_setup.bin`. See [[Further Investigation]].
