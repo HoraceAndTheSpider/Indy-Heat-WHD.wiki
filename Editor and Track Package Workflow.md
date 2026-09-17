@@ -1,57 +1,138 @@
-# Editor and Track Package Workflow — presentation metadata update
+# Editor and Track Package Workflow
 
-## Presentation data to reconcile in the editor
+## Direction after the presentation runtime proofs
 
-The next editor milestone should treat circuit/runtime data and Gasoline Alley presentation data as related but distinct layers.
+Regional maps and arbitrary lap totals are now runtime-proven. The next primary focus should return to **editor/track-data reconciliation and a coherent circuit package model**, not more speculative WHDLoad presentation experiments.
 
-For each event/track package the editor needs to expose or preserve, as applicable:
+The authoring model should distinguish:
 
-- circuit background and overlay/mask data;
-- waypoint/path data;
-- pit positions and other proven setup data;
-- car start position/orientation;
-- flag-man position;
-- lap count;
-- on-track total-laps display position (`race+$24/+26`);
-- Gasoline Alley track preview (`race+$46` contract);
-- regional map ID 0–7;
-- regional marker X/Y (`race+$4A/+4C`);
-- regional marker direction/frame (`race+$4E`, resource `$17`).
+- **physical circuit data** — reusable circuit/background/path/pit/start/presentation metadata;
+- **championship/event data** — ordering, selected circuit, lap override and other genuinely event-local values.
 
-Do not conflate physical-track identity with championship-event presentation. Playlist v1 deliberately remaps physical race records while preserving event-local ordinal/lap behaviour unless overridden. Region-map ID is currently carried by a separate 11-byte selector because changing playlist v1 before the editor/package model is reconciled would invalidate a runtime-proven format.
+## Target shared-map layout
 
-## Regional map authoring contract
-
-Maps are independent files, not one monolithic bank. This is intentional so artwork can be replaced while the editor/runtime contract remains stable.
-
-Fixed IDs and filenames:
+The user wants regional maps moved under:
 
 ```text
-0  indyheat_map_0_usa.bin
-1  indyheat_map_1_world.bin
-2  indyheat_map_2_north_america.bin
-3  indyheat_map_3_south_america.bin
-4  indyheat_map_4_europe.bin
-5  indyheat_map_5_africa.bin
-6  indyheat_map_6_asia.bin
-7  indyheat_map_7_australasia.bin
+data/
+  maps/
+    indyheat_map_0_usa.bin
+    indyheat_map_1_world.bin
+    indyheat_map_2_north_america.bin
+    indyheat_map_3_south_america.bin
+    indyheat_map_4_europe.bin
+    indyheat_map_5_africa.bin
+    indyheat_map_6_asia.bin
+    indyheat_map_7_australasia.bin
 ```
 
-Each `.bin` is a complete `$093A`-byte BOB: 78×47, 5 planes, fixed header, plane-major payload. The editor can therefore import/export each image independently and later package only the assets actually required by custom content.
+Each map remains a complete 78×47 / five-plane / `$093A` BOB. The map is a shared asset; a circuit stores the selected map ID/reference.
 
-The supplied `indyheat_region_map_ilbm.py` converter accepts a fixed 78×47 / 5-plane ILBM and writes the game BOB. When converting back to ILBM it embeds the Gasoline Alley presentation palette. ILBM `CMAP` is ignored on import because it is not part of the game-native map data.
+The current test-5 source looks for these names at the root of the WHDLoad data directory. Moving them into `data/maps/` therefore requires a deliberate source update to use `maps/<filename>`.
 
-## Current selector contract
+## Target per-circuit layout
 
-`indyheat_region_select.bin` is an interim/runtime-friendly event selector:
+The preferred authoring/runtime organisation is:
 
-- exact size 11 bytes;
-- byte 0 = event 1 ... byte 10 = event 11;
-- each value is region ID 0–7;
-- missing/invalid selector defaults safely to USA.
+```text
+data/
+  circuit_00/
+  circuit_01/
+  circuit_02/
+  ...
+  circuit_09/
+  circuit_10/
+  circuit_11/
+  ...
+```
 
-When the editor Track Package ZIP model is finalised, decide whether this remains a generated runtime sidecar or whether region ID becomes an explicit package-manifest field which is compiled to the 11-byte selector on export. Do not silently change the runtime file or playlist v1 until that decision is made.
+The exact internal filenames/manifest are still to be formalised. Do not invent a permanent package schema before reconciling all proven fields.
 
-## Next editor milestone
+Under this proposed zero-based library convention:
 
-After runtime testing of the presentation branches, return to editor/data reconciliation rather than widening WHDLoad features. The intended work is to reconcile every currently editable/known runtime field against the current wiki/source/tests, then formalise the Track Package ZIP around those proven contracts. Temporary extraction/conversion tools should ultimately be absorbed into the app where practical.
+- `circuit_00..09` are the ten original physical circuit slots;
+- these correspond to the current 1-based playlist Track IDs 1..10;
+- `circuit_10+` are additional custom circuit-library entries.
+
+Keep the translation explicit in code/UI to prevent off-by-one errors.
+
+## Circuit-owned data
+
+Each circuit entry should own or reference the proven circuit-specific material, including as applicable:
+
+- circuit/background graphic data;
+- foreground/occlusion and surface/behaviour maps where proven;
+- waypoint/path data;
+- pit positions;
+- car start X/Y and orientation/mirror;
+- flag-man position;
+- Gasoline Alley track preview;
+- **regional map ID/reference**;
+- **regional marker X/Y**;
+- **regional marker direction/frame**;
+- default lap value or other proven circuit defaults;
+- other already-proven race/setup fields exposed by the editor.
+
+The regional map and marker belong together in the editor. The editor should display the selected 78×47 map with the marker/arrow overlaid so X/Y/direction can be authored visually rather than as disconnected numeric fields.
+
+## Known presentation fields to reconcile
+
+Current proven race-record presentation fields:
+
+- `race+$24/+26` — on-track total-laps display position;
+- `race+$28` — lap total;
+- `race+$46` — Gasoline Alley track-preview descriptor/presentation link;
+- `race+$4A/+4C` — regional marker X/Y;
+- `race+$4E` — regional marker frame/direction;
+- `race+$5C` and related setup path — flag X/Y where already handled by setup override;
+- `race+$62/+66` — start X/Y 16.16;
+- `race+$6A` — start orientation/mirror;
+- pit array reached through the proven race-record pointer.
+
+Do not duplicate fields in multiple package layers unless one is explicitly a circuit default and another is an event override.
+
+## No-playlist mode
+
+For the ten original slots, custom circuit folders can act as direct substitutions without a playlist. This preserves the project's existing simple workflow: replace the physical circuit assigned to a known stock slot and let the native championship order continue.
+
+The editor/exporter should make this mode straightforward for users who only want one-for-one circuit replacement.
+
+## Playlist/circuit-library mode
+
+The desired later mode is a circuit library from which a championship playlist can select any installed circuit:
+
+- original/direct-substitution library entries `circuit_00..09`;
+- additional entries `circuit_10+`;
+- playlists combine stock and custom circuits in any supported order.
+
+Current playlist v1 is **not** yet a general circuit-library format. It accepts physical Track IDs 1..10 and copies from ten retail templates. Supporting `circuit_10+` requires an explicit extension/new version and corresponding loader logic. Preserve playlist v1 for compatibility; do not silently reinterpret its IDs.
+
+## Regional selector migration
+
+`indyheat_region_select.bin` was a successful Test-5 runtime harness, but it should not be the authoritative editor format.
+
+Final authoring direction:
+
+1. each circuit stores map ID + marker X/Y + marker direction;
+2. editor edits these together;
+3. export/runtime code derives whatever event-local data is required;
+4. if an 11-byte selector continues to exist temporarily, it is generated output only.
+
+This also solves the current uncertainty over arrow placement on non-USA maps: the marker is authored explicitly for that circuit/map combination.
+
+## Lap authoring
+
+The runtime now supports a two-digit total through the normal retail object renderer. Editor validation should keep authored lap totals to **1–99**.
+
+Event playlists can still override the circuit/default lap value. `$FFFF` remains inherit in playlist v1; explicit values above 99 are clamped by the working test-14 slave branch.
+
+## Track Package ZIP / export direction
+
+After field reconciliation, formalise the package so the editor can import/export a circuit without losing any proven runtime metadata. The package should be the authoring authority; WHDLoad sidecar files and selector/playlist binaries should be generated from it rather than hand-maintained as separate competing sources of truth.
+
+The package model should support both:
+
+- one-for-one stock-slot replacement;
+- later library installation with `circuit_10+` and playlist composition.
+
+Temporary extraction/conversion scripts should be absorbed into the editor where practical once their contracts are stable.

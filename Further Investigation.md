@@ -2,42 +2,69 @@
 
 Keep this as the **only** wiki page for unresolved work.
 
-## Immediate runtime tests
+## Immediate WHDLoad consolidation
 
-1. **WHDLoad 1.3 test 4 — total-laps renderer**
-   - branch point: runtime-proven `1.3 test 3`;
-   - verify 3, 7, 15, 25 and 99 lap presentation;
-   - confirm Gasoline Alley value, on-track 9×5 total graphic and actual race length agree;
-   - confirm CUSTOM2 unset / CUSTOM2=2 retain the retail display path.
+1. Merge the two runtime-proven branches onto one clean source:
+   - **1.3 test 5** regional-map override;
+   - **1.3 test 14** arbitrary 0–99 on-track lap-total compositor and playlist clamp.
+2. If numbering has not advanced, use **1.3 test 15** for the merged development build.
+3. Preserve the proven `PL_CUSTOMTRACKS -> PL_NEXT pl_boot` structure and exact CUSTOM2 gating.
+4. Remove obsolete experimental lap-renderer code rather than carrying tests 4/6/7/9/10/11/12 forward.
+5. Re-run regressions:
+   - CUSTOM2 off and CUSTOM2=2 retail behaviour;
+   - CUSTOM1 trainer options;
+   - missing/malformed/default/named playlist;
+   - reverse/repeat playlist;
+   - custom decompressed background;
+   - regional-map replacement and missing-map fail-closed behaviour;
+   - on-track totals 3, 8, 15 and 99;
+   - explicit playlist value >99 clamps to 99;
+   - displayed total and actual race length agree.
 
-2. **WHDLoad 1.3 test 5 — regional maps**
-   - independent branch from `1.3 test 3`;
-   - copy all eight map BOBs to the WHDLoad data directory;
-   - rename one supplied selector fixture to `indyheat_region_select.bin`;
-   - with CUSTOM2=1 verify the selected map replaces resource `$16` frame 1;
-   - verify map IDs 0–7 individually;
-   - verify existing `race+$4A/$4C/$4E` marker remains correctly positioned/directed;
-   - verify missing/wrong-sized selector and missing/wrong-sized map file fail closed to the original USA map;
-   - verify CUSTOM2 unset / CUSTOM2=2 never applies external map assets.
+## Regional map / marker authoring
 
-3. **Merge after proof**
-   - only after tests 4 and 5 pass, merge both features onto one next `1.3 test N` baseline;
-   - re-run playlist, background, CUSTOM1 trainer and retail-mode regressions.
+The external regional-map replacement is now runtime-proven: Europe/ID 4 appeared correctly in game.
 
-## Artwork still outstanding
+Still required:
 
-- Australasia is currently a temporary labelled placeholder and needs final artwork.
-- IDs 1–6 are WIP crops from `varius2.iff`; accept replacement ILBMs without changing IDs or filenames.
-- Check final `NEXT` placement/artwork consistency when maps are visually signed off.
+- move final map assets to `data/maps/` and update slave paths accordingly;
+- replace/confirm any remaining WIP map artwork, especially the placeholder Australasia asset in the Test-5 reference pack;
+- expose regional map ID, marker X, marker Y and marker direction together in the editor;
+- render the marker over the selected map in the editor so placement can be authored visually;
+- runtime-test a deliberately changed marker position/direction on a non-USA map.
 
-## Editor / track-data reconciliation
+## Circuit folder/package model
 
-Once presentation runtime tests are closed, make the editor the primary development focus:
+Formalise the requested per-circuit organisation:
 
-- reconcile known race/setup fields against current implementation;
-- verify track-view presentation controls already exposed, including lap-total position and any documented speed/tower placement fields, before adding new ones;
-- reconcile pit positions, starts, flag man, lap values, waypoint/path data and Gasoline Alley preview/map/marker metadata;
-- formalise the Track Package ZIP and import/export validation;
-- compile editor package fields to the runtime sidecar formats rather than inventing new WHDLoad formats ad hoc.
+```text
+data/circuit_00/ ... data/circuit_09/   original/direct-substitution slots
+data/circuit_10/ ...                    extra custom library circuits
+```
+
+Reconcile and package all proven circuit-owned data: backgrounds/masks/surfaces, waypoints, pits, start positions, flag position, preview, map/marker metadata and other established fields.
+
+Do not decide permanent filenames/manifest fields until the editor and current runtime contracts have been reconciled.
+
+## Playlist extension for extra circuits
+
+Current playlist v1 only accepts physical Track IDs 1..10. To use `circuit_10+` in combination playlists:
+
+- define an explicit circuit-library ID model;
+- decide the mapping between zero-based folder IDs and runtime playlist IDs;
+- design a backward-compatible new/extended playlist/package format rather than changing v1 silently;
+- teach the slave how to load/copy full custom circuit data for IDs not backed by the ten captured retail templates.
+
+No-playlist direct substitution for the first ten circuit slots should remain available.
+
+## Editor reconciliation
+
+Return primary development focus to the editor after the merged WHDLoad regression pass:
+
+- verify all currently editable fields against the current wiki/source/tests;
+- integrate map/marker authoring;
+- reconcile pits, starts, flag man, lap values, previews and waypoint/path data;
+- formalise Track Package ZIP/import/export validation;
+- make the package/editor data authoritative and compile runtime sidecars from it.
 
 Do not reopen settled Disk.1/resource/decompression, event-selector, Indianapolis-reuse, racing-car-location or proven playlist research unless current source/runtime evidence contradicts it.

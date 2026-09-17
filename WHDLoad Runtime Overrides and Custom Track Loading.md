@@ -1,88 +1,102 @@
-# WHDLoad Runtime Overrides and Custom Track Loading — update for 1.3 development
+# WHDLoad Runtime Overrides and Custom Track Loading
 
-## 1.3 development branch structure
+## 1.3 development architecture
 
-The next/final WHDLoad release remains **1.3**. Development builds are numbered `1.3 test N`.
+The next/final WHDLoad release remains **1.3**. Development builds are numbered sequentially as `1.3 test N`.
 
-`1.3 test 3` is the current runtime-proven structural baseline. `CUSTOM2=1` selects the dedicated custom patch-list entry and that list chains into the normal patches:
+The last checked-in runtime-proven structural baseline in this work is **1.3 test 3**:
 
-```asm
+```text
 CUSTOM2 <> 1 -> pl_boot
 CUSTOM2 = 1  -> PL_CUSTOMTRACKS -> PL_NEXT pl_boot
 ```
 
-The existing `$BDE4 -> Load` WHDLoad disk/save hook remains in `pl_boot` because it is required in both retail and custom modes. Custom asset replacement reached through that common hook is explicitly gated on `CUSTOM2=1` inside `Load`.
+Custom-only direct game-code hooks belong in `PL_CUSTOMTRACKS`. The existing `$BDE4 -> Load` patch remains in `pl_boot` because it is the common WHDLoad disk/save replacement in both retail and custom modes; custom background/map behaviour reached through it is explicitly gated inside `Load` by exact `CUSTOM2=1`.
 
-`1.3 test 4` and `1.3 test 5` are **parallel branches from test 3** until runtime-tested:
+Two later branches are now runtime-proven and need consolidation onto one next source:
 
-- **test 4**: custom on-track total-laps renderer, 0–99 presentation, using the user-supplied 3×5 digit artwork;
-- **test 5**: Gasoline Alley regional-map selection and external map BOBs.
+- **1.3 test 5** — Gasoline Alley regional-map replacement;
+- **1.3 test 14** — arbitrary 0–99 on-track lap-total presentation and playlist lap clamp.
 
-Do not merge either branch into the next common baseline until its runtime test succeeds.
+Do not treat the test numbers as release versions. Do not push without explicit user instruction.
 
-## Playlist v1 remains unchanged
+## Playlist v1 — current proven contract
 
-Playlist v1 is still exactly `$34` bytes:
+Playlist v1 remains exactly `$34` bytes, big endian:
 
-- `+00.l` file signature `IHPL`
-- `+04.w` version `1`
-- `+06.w` event count `11`
-- `+08` eleven entries of `trackID.w, lapOverride.w`
+```text
++00.l  "IHPL" file signature
++04.w  version = 1
++06.w  event count = 11
++08    eleven entries:
+         +00.w physical Track ID 1..10
+         +02.w lap override; $FFFF = inherit destination-event laps
+```
 
-Physical Track IDs remain 1–10. `$FFFF` means inherit destination-event laps. Invalid/missing playlists fail closed before race-record writes.
+The runtime flow remains native:
 
-Regional-map work deliberately does **not** change playlist v1.
+- `A6+$3DD6` active race pointer;
+- `$5902` first record;
+- `$82` record size;
+- `$5E98` sentinel.
 
-## Regional map selector — test 5
+Missing/malformed playlists fail closed before race-record writes. Existing reverse/repeat playlists are runtime-proven.
 
-Optional file:
+### 99-lap bound
+
+The working test-14 branch clamps an explicit playlist lap override above 99 to 99 before writing `race+$28`. `$FFFF` remains the inherit sentinel. The custom lap renderer also clamps its display input to 99 defensively.
+
+The editor should author lap totals in the range **1–99**.
+
+## Runtime-proven arbitrary on-track total laps
+
+Retail code only safely supports 8–12 because `$66C6` indexes a five-frame lookup region. The custom branch replaces `$66C2-$66C9` under `PL_CUSTOMTRACKS`, reads `race+$28`, rewrites the existing retail frame-0 live payload, forces frame index 0, and returns at the untouched `$66CA`.
+
+Proven retail path:
+
+```asm
+$66C2  MOVE.W  $28(A0),D2
+$66C6  MOVE.B  $0A(PC,D2.W),D2
+$66CA  LEA     $4270,A0
+$66CE  BRA.W   $48E4
+```
+
+`$4270` points to the runtime descriptor array. Descriptor 0 is the retail `8` object; descriptor `+$0E.l` is the live 50-byte drawable payload. Test 13 proved the payload can be rewritten; test 14 proved the 0–99 digit compositor works through the original renderer.
+
+Gasoline Alley is deliberately unpatched: it already reads `race+$28` directly and routes it through the normal numeric formatter at `$6F24`.
+
+## Runtime-proven regional-map override
+
+Test 5 uses the common CUSTOM2-gated `Load` access point to recognise resource `$16`, preserve the normal load/decrunch, then replace only its second/final frame at `+$177C` with an external `$093A`-byte BOB.
+
+Test harness selector:
 
 `indyheat_region_select.bin`
 
-Format: exactly **11 bytes**, one unsigned map ID for each championship event slot. Valid IDs are 0–7. Missing or wrong-sized file means all selectors default to 0 (USA). Any individual invalid selector byte is also treated as 0.
+- 11 bytes, one map ID per championship event;
+- IDs 0–7;
+- missing/wrong-sized file -> all USA;
+- invalid individual ID -> USA.
 
-Map IDs:
+The user manually selected Europe/ID 4 and confirmed the Europe map appears in game. Therefore the resource recognition, pending replacement and normal-draw-path integration are runtime-proven.
 
-| ID | Region |
-|---:|---|
-| 0 | USA (original) |
-| 1 | World |
-| 2 | North America |
-| 3 | South America |
-| 4 | Europe |
-| 5 | Africa |
-| 6 | Asia |
-| 7 | Australasia |
+Current test-5 map filenames are root-level data filenames. The requested final layout is `data/maps/...`; the next consolidated source must update its strings when that layout is adopted.
 
-The selector is **event-local presentation metadata**. This is useful with playlists because marker position/direction and physical-track data continue to come from the remapped race record, while the region backdrop can be selected independently.
+## Future circuit library versus playlist v1
 
-## Regional map files
+The desired authoring/runtime model is a per-circuit library:
 
-Each region is a separate fixed-size file so artwork can be replaced independently:
+```text
+data/circuit_00/ ... data/circuit_09/   stock/direct-substitution slots
+data/circuit_10/ ...                    additional custom circuits
+```
 
-- `indyheat_map_0_usa.bin`
-- `indyheat_map_1_world.bin`
-- `indyheat_map_2_north_america.bin`
-- `indyheat_map_3_south_america.bin`
-- `indyheat_map_4_europe.bin`
-- `indyheat_map_5_africa.bin`
-- `indyheat_map_6_asia.bin`
-- `indyheat_map_7_australasia.bin`
+Using a zero-based filesystem/library convention, `circuit_00..09` correspond to current runtime Track IDs 1..10.
 
-Each file is exactly `$093A` / **2362 bytes** and contains one complete 78×47, 5-plane BOB including the 12-byte header. A missing or wrong-sized selected file fails closed and leaves the original resource `$16` USA map intact.
+No-playlist mode can continue to use the original ten positions as direct substitutions. Playlist mode should eventually be able to select extra `circuit_10+` entries as well as the stock ten.
 
-## Test-5 runtime mechanism
+**Playlist v1 does not support that.** It validates Track IDs 1..10 and copies from ten captured retail templates. A deliberate extended playlist/package runtime contract is required for circuit IDs above the stock ten; do not silently change the proven v1 format.
 
-Resource `$16` is recognised through the live resource table rather than by hard-coding only its disk sector. Proven resource facts:
+## Consolidation requirement
 
-- resource ID `$16`;
-- decompressed size `$20B6`;
-- second/final frame offset `+$177C`;
-- regional map frame size `$093A`;
-- resource `$17` remains the separate four-frame marker/arrow bank.
-
-When the common `Load` hook sees resource `$16` while `CUSTOM2=1`, test 5 records the final resource destination plus `$177C`. On the following game load call, after the normal decrunch has had an opportunity to complete, the selected external BOB replaces only that frame. The game's normal Gasoline Alley map draw code remains unchanged.
-
-The active event is resolved from the runtime-proven `A6+$3DD6` race-record pointer. Valid records occupy `$5902` through the `$5E98` sentinel in `$82`-byte steps. If the pointer is outside that range the map selector falls back to event 0 / USA.
-
-This map-replacement path is **not runtime-proven yet**; it is the purpose of `1.3 test 5`.
+The next sequential build should merge the proven test-5 and test-14 changes onto one clean source, expected to be `1.3 test 15` if the repository has not advanced. Remove obsolete experimental lap-renderer code rather than carrying it forward.
