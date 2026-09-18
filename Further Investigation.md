@@ -1,70 +1,62 @@
 # Further Investigation
 
-Keep this as the **only** wiki page for unresolved work.
+This is the **only** wiki page for open work. Other pages should contain settled findings.
 
-## Immediate WHDLoad consolidation
+## Next milestone — complete multi-event custom championship
 
-1. Merge the two runtime-proven branches onto one clean source:
-   - **1.3 test 5** regional-map override;
-   - **1.3 test 14** arbitrary 0–99 on-track lap-total compositor and playlist clamp.
-2. If numbering has not advanced, use **1.3 test 15** for the merged development build.
-3. Preserve the proven `PL_CUSTOMTRACKS -> PL_NEXT pl_boot` structure and exact CUSTOM2 gating.
-4. Remove obsolete experimental lap-renderer code rather than carrying tests 4/6/7/9/10/11/12 forward.
-5. Re-run regressions:
-   - CUSTOM2 off and CUSTOM2=2 retail behaviour;
-   - CUSTOM1 trainer options;
-   - missing/malformed/default/named playlist;
-   - reverse/repeat playlist;
-   - custom decompressed background;
-   - regional-map replacement and missing-map fail-closed behaviour;
-   - on-track totals 3, 8, 15 and 99;
-   - explicit playlist value >99 clamps to 99;
-   - displayed total and actual race length agree.
+The strongest next milestone is to turn the single-custom-circuit proof into a robust multi-event editor-to-runtime workflow.
 
-## Regional map / marker authoring
+### 1. Reconcile editor with test 22
 
-The external regional-map replacement is now runtime-proven: Europe/ID 4 appeared correctly in game.
+- authored lap maximum 20;
+- preview `1..19,F`;
+- preserve total-lap compositor internally;
+- warn about unsupported same-template custom combinations.
 
-Still required:
+### 2. Prove all eight package components together
 
-- move final map assets to `data/maps/` and update slave paths accordingly;
-- replace/confirm any remaining WIP map artwork, especially the placeholder Australasia asset in the Test-5 reference pack;
-- expose regional map ID, marker X, marker Y and marker direction together in the editor;
-- render the marker over the selected map in the editor so placement can be authored visually;
-- runtime-test a deliberately changed marker position/direction on a non-USA map.
+For at least one custom circuit, runtime-test:
 
-## Circuit folder/package model
+- background;
+- foreground;
+- surface;
+- recovery;
+- preview;
+- waypoints;
+- race setup including starts/pits/flag;
+- presentation/regional map.
 
-Formalise the requested per-circuit organisation:
+### 3. Solve same-template custom-event isolation
 
-```text
-data/circuit_00/ ... data/circuit_09/   original/direct-substitution slots
-data/circuit_10/ ...                    extra custom library circuits
-```
+Do not revive the failed test-16 arbitrary relocation.
 
-Reconcile and package all proven circuit-owned data: backgrounds/masks/surfaces, waypoints, pits, start positions, flag position, preview, map/marker metadata and other established fields.
+Investigate applying custom waypoint/pit/package data at event/race setup time while keeping the stock runtime addresses. Then prove two different `circuit_10+` packages derived from the same retail template in one playlist.
 
-Do not decide permanent filenames/manifest fields until the editor and current runtime contracts have been reconciled.
+### 4. Prove a mixed 11-event championship
 
-## Playlist extension for extra circuits
+Target:
 
-Current playlist v1 only accepts physical Track IDs 1..10. To use `circuit_10+` in combination playlists:
+- stock + custom circuits;
+- repeated structural templates;
+- different lap totals up to 20;
+- regional maps/markers;
+- correct race progression;
+- correct standings and Average MPH.
 
-- define an explicit circuit-library ID model;
-- decide the mapping between zero-based folder IDs and runtime playlist IDs;
-- design a backward-compatible new/extended playlist/package format rather than changing v1 silently;
-- teach the slave how to load/copy full custom circuit data for IDs not backed by the ten captured retail templates.
+## Average MPH — low-priority follow-up only
 
-No-playlist direct substitution for the first ten circuit slots should remain available.
+Core behaviour is now resolved:
 
-## Editor reconciliation
+- race average = sampled accumulator / sample count;
+- each race average contributes to a running championship total;
+- championship average = running total / 11;
+- no 11-entry per-race MPH history has been found.
 
-Return primary development focus to the editor after the merged WHDLoad regression pass:
+Optional FS-UAE watchpoints could label the exact speed units and sampling cadence, but this is not a blocker.
 
-- verify all currently editable fields against the current wiki/source/tests;
-- integrate map/marker authoring;
-- reconcile pits, starts, flag man, lap values, previews and waypoint/path data;
-- formalise Track Package ZIP/import/export validation;
-- make the package/editor data authoritative and compile runtime sidecars from it.
+## Other checks
 
-Do not reopen settled Disk.1/resource/decompression, event-selector, Indianapolis-reuse, racing-car-location or proven playlist research unless current source/runtime evidence contradicts it.
+- confirm all player colours for tower values 13–19;
+- confirm retail-length races remain visually identical under `CUSTOM2=1`;
+- confirm human and AI finish cleanly at 20 laps;
+- check for any remaining post-race UI assumptions tied to the retail 12-lap maximum.
