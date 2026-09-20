@@ -1,96 +1,115 @@
 # Race, Car and Pit Runtime Structures
 
-## Race record
+This page records the currently established race, grid-car and pit structures.
 
-Native record size: `$82`.
+See also:
 
-Important established fields:
+- [[WHDLoad Runtime Overrides and Custom Track Loading]]
+- [[Editor and Track Package Workflow]]
+- [[Further Investigation]]
 
-```text
-A6+$3DD6         active race pointer
-race+$00/$0C/$18 waypoint descriptors A/B/C
-race+$24/+26     current-lap tower origin
-race+$28         total laps
-race+$2A         event/race ordinal
-race+$32         pit-slot pointer
-race+$36         structural track/resource relationship
-race+$46         preview/minimap descriptor
-race+$4A/+4C/+4E regional marker data
-race+$5C/+5E     flag-man position
-race+$62/+66/+6A start/grid data
-```
+## Race records
 
-## Pit/service data
-
-Four pit records occupy `$58` bytes in the compact package. AI service selection is influenced by fuel-like and damage/condition-like state. Human pit servicing also has a speed gate; simply entering pit geometry is not sufficient.
-
-## Retail and custom lap states
-
-Retail gameplay uses values immediately above the 12-lap range as states:
+The championship race records use:
 
 ```text
-13  finished/terminal
-14  secondary reserved state
+base   $5902
+size   $82
+count  11
+next   +$82
+end    $5E98 sentinel
 ```
 
-Custom mode relocates these to `100` and `101`. Test 22 retains this model and supports a 20-lap race.
+The current custom playlist/runtime work deliberately follows this native sequence.
 
-## Average MPH — resolved
+## Grid/start placement
 
-The game contains the literal help text:
+The four established grid-car local offsets are:
 
 ```text
-MPH is average speed
+(-5,  -2.125)
+(-5,  +2.125)
+(-13, -2.125)
+(-13, +2.125)
 ```
 
-It is **not** final race time divided by laps.
+These are 16.16-style local coordinates before the race origin is added.
 
-During a race, the speed-stat path maintains:
+`race+$6A.w` has one code-proven effect relevant to this placement:
+
+- when negative, the local X component is mirrored before the race origin is added.
+
+Therefore `+$6A` should be treated as a **grid X mirror/orientation sign** unless stronger evidence is found.
+
+It is **not currently proven to encode a complete start angle**, and editor/runtime documentation should not describe it as one.
+
+## Pit records
+
+The pit block contains four records of:
 
 ```text
-+$3C.l  accumulator
-+$40.w  sample count
+$16 bytes each
 ```
 
-The update path adds the sampled quantity to `+$3C` and increments `+$40`.
+Established layout:
 
-At race completion, runtime code around `$A324–$A330` performs:
-
-```asm
-D1 = stat+$40
-D0 = stat+$3C
-DIVU D1,D0
-stat+$42 = D0
-stat+$44 += D0
+```text
++00.l service X
++04.l service Y
++08.l board X
++0C.l board Y
++10.w screen X
++12.w screen Y
++14.w unknown
 ```
 
-Therefore:
+The final word at `+$14` is still not proven to mean slot, side or orientation. Keep it labelled as unknown until the consumer is traced.
 
-- `+$42` is the calculated **per-race average**;
-- `+$44` is a running sum of race averages.
+## Test 33 active custom pit storage
 
-At championship completion, code around `$8EC4–$8ECC` does:
+For `circuit_10+`, the complete four-record pit block is copied into the dedicated active custom arena at:
 
-```asm
-D0 = stat+$44
-DIVU #11,D0
+```text
+$95000
 ```
 
-which matches the 11-race championship.
+The active race record's pit pointer is repointed there.
 
-### Persistence
+The next custom event overwrites the same active pit slot. There is no permanent per-race pit allocation.
 
-No 11-entry array/history of individual race MPH values has been found.
+## Route descriptors
 
-The proved model is:
+Each race contains three route descriptors.
 
-1. collect speed samples during the race;
-2. calculate one race average;
-3. add it to the championship running total;
-4. later calculate championship average as total / 11.
+For active custom routes, test 33 repoints the descriptors to compacted records in the `$94000` arena only after the full IHWP file has decoded and link validation has succeeded.
 
-The most recent race average exists in the runtime statistics state, but individual historical race averages are not evidenced as separately saved values.
+The selected retail template's descriptor `+$0A` words remain inherited.
 
-### Effect of custom laps
+## Waypoint stored/runtime conversion
 
-Test 22 does not patch the MPH accumulator, sample count, race-average division or championship-average division. There is no code evidence that the 20-lap implementation breaks Average MPH; a longer race simply supplies more normal samples before the same average calculation.
+Custom route records use the same established bytewise-complement relationship as the editor:
+
+```text
+stored XOR $FF = runtime
+```
+
+Field form:
+
+```text
+X        NOT.W
+progress NOT.B
+Y        NOT.B
+link     NOT.W
+```
+
+This replaced the earlier experimental NEG/ADD-13 hypothesis.
+
+## Current limits
+
+The current custom runtime supports:
+
+- 11 championship events;
+- circuit IDs `0..99`;
+- authored custom race length `1..20` laps.
+
+The playlist count field can represent a different event count, but runtime support for variable championship length has not yet been implemented.

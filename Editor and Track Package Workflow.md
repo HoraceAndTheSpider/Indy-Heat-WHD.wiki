@@ -1,63 +1,166 @@
 # Editor and Track Package Workflow
 
-## Directory model
+This page describes the current browser editor and package workflow.
+
+See also:
+
+- [[WHDLoad Runtime Overrides and Custom Track Loading]]
+- [[Race, Car and Pit Runtime Structures]]
+- [[Race Presentation and Graphics Resources]]
+- [[Further Investigation]]
+
+## Current editor
+
+The latest local editor build is **v0.36**.
+
+At the time this documentation was prepared, repository master still showed v0.32. If current master has since advanced, current master supersedes that historical note.
+
+The application should continue to use canonical production files rather than new version-suffixed corrective layers.
+
+## Top-level modes
+
+Since v0.34 the application has two mutually exclusive top-level workspaces:
+
+- **Circuit Editor**
+- **Playlist Editor**
+
+Playlist authoring is not buried in the Circuit Editor side column.
+
+## Circuit editor modes
+
+The established circuit mode order is:
+
+1. Backdrop
+2. Foreground
+3. Surface
+4. Waypoints
+5. Recovery
+6. Race
+7. MiniMap
+8. Map
+
+These modes are mutually exclusive where appropriate.
+
+## Foreground editor
+
+Foreground is the 320×256 1bpp occlusion/bridge mask.
+
+The established drawing tools remain available, including foreground/clear painting and the fixed 1px-on / 1px-off hatch pattern.
+
+### v0.36 — Invert layer
+
+Foreground mode now includes:
+
+**Invert layer**
+
+The action:
+
+- flips every bit in the complete `$2800` foreground bitmap;
+- therefore swaps foreground and clear everywhere;
+- preserves the optional four trailing bytes in `$2804` resource variants;
+- refreshes the live display immediately;
+- participates in normal Undo/Revert/dirty state;
+- is visible only in Foreground mode;
+- leaves Surface editing unchanged.
+
+Because it modifies the same live resource buffer as normal painting, raw foreground export and circuit ZIP export use the inverted data directly.
+
+## Waypoint editor
+
+### v0.35 — Flip all waypoints L/R
+
+Waypoint mode includes:
+
+**Flip all waypoints L/R**
+
+The requested transform is:
 
 ```text
-data/
-  circuit_00/
-  ...
-  circuit_09/
-  circuit_10/
-  circuit_11/
-  circuit_12/
-  ...
+screen X = 320 - screen X
 ```
 
-`circuit_00..09` correspond to stock physical templates. `circuit_10+` are custom-library circuits selectable with playlist v2.
+for every point on Routes A/B/C.
 
-## Eight package files
+The implementation mirrors in projected game-screen space through the established A082 projection/inverse solution rather than negating stored X directly.
+
+Preserved fields include:
+
+- Y;
+- progress/sequence;
+- AI Turbo flag;
+- link delta/topology.
+
+The action uses normal waypoint edit bookkeeping and is compatible with existing export/revert behaviour.
+
+## Playlist editor
+
+The editor writes the established IHPL championship format.
+
+Current runtime constraints:
+
+- event count: 11;
+- circuit IDs: `0..99`;
+- lap override: `$FFFF` inherit or `1..20`.
+
+Import accepts IHPL v1 and v2. Export writes v2.
+
+The retail v2 reset sequence is:
 
 ```text
-background.bin
-foreground.bin
-surface.bin
-recovery.bin
-preview.bin
-waypoints.bin
-race_setup.bin
-presentation.bin
+0,5,1,2,3,4,6,7,8,9,5
 ```
 
-The runtime/package design is binary-first; JSON is not required for game loading.
+The event-count word is already part of the file format, but WHDLoad currently requires exactly 11 events.
 
-`waypoints.bin` is `IHWP`, retaining the game's complemented six-byte representation. `presentation.bin` is `IHPR`. `race_setup.bin` carries the compact `$68` setup.
+## Circuit package
 
-## Runtime acceptance evidence
+A current circuit package is rooted at:
 
-The supplied `circuit_12` exported Illinois topology `46/46/45`. Its Link Deltas and progress structure were valid. Test 17 proved the editor-exported waypoint edits work when patched into the original retail waypoint addresses.
+```text
+circuit_xx/
+```
 
-That is strong evidence that the editor's current waypoint exporter is correct for this use case.
+and uses:
 
-## Lap authoring reconciliation
+| File | Purpose |
+|---|---|
+| `background.bin` | 320×256 track bitmap |
+| `foreground.bin` | 1bpp foreground/occlusion mask |
+| `surface.bin` | 2bpp surface map |
+| `recovery.bin` | recovery-direction grid |
+| `preview.bin` | Gasoline Alley MiniMap source |
+| `waypoints.bin` | IHWP v1 routes |
+| `race_setup.bin` | race/pit/setup fields |
+| `presentation.bin` | IHPR presentation data |
+| `name.bin` | optional Gasoline Alley circuit name |
+| `template.bin` | optional/explicit retail structural template |
 
-Earlier editor validation allowed 1–99 because total-lap graphics could render two digits.
+`template.bin` is a big-endian word `0..9`.
 
-The now-proved complete runtime/display contract is **1–20 laps**.
+`name.bin` remains `$12` bytes: 17 display bytes plus NUL.
 
-The editor should therefore:
+The WHDLoad test-33 memory redesign does **not** require an editor package-format change.
 
-- cap normal authored races at 20;
-- preview `1..19,F`;
-- keep the proved total-lap compositor implementation but not advertise 21–99 as complete gameplay support;
-- warn about multiple custom circuits sharing the same inferred stock template until event-time isolation is solved.
+## Race setup notes
 
-## Package-validation rules
+The editor can author the established race/pit/start/flag/HUD/lap/name data.
 
-Keep validating:
+Two structure labels remain deliberately conservative:
 
-- exact route counts against inferred source topology;
-- Link Delta resolution;
-- waypoint progress semantics;
-- binary lengths/magic/version;
-- presentation map ID/frame bounds;
-- normal lap range 1–20.
+- `race+$6A.w` is known to mirror local grid-car X when negative; it is not proven to be a complete heading angle.
+- pit record `+$14.w` remains semantically unknown until its game consumer is traced.
+
+Do not present either field with a stronger meaning than the code supports.
+
+## Small future editor requests
+
+Routine UI/editor changes should be handled as **targeted tasks**:
+
+- inspect the owning module only;
+- change the smallest canonical file set;
+- increment the editor version;
+- update changelog/README as needed;
+- deliver only complete changed files;
+- do not start a repo-wide reverse-engineering pass.
+
+See `AGENTS.md` for the full targeted-task workflow.

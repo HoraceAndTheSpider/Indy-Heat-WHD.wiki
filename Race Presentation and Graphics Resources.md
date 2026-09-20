@@ -1,78 +1,105 @@
 # Race Presentation and Graphics Resources
 
-## Total-laps display
+This page records the current presentation/resource behaviour relevant to custom circuits.
 
-Gasoline Alley reads `race+$28` directly.
+See also:
 
-Test 13 proved direct writes to the retail frame-0 total-lap payload. Test 14 proved arbitrary two-digit composition through the original on-track renderer.
+- [[WHDLoad Runtime Overrides and Custom Track Loading]]
+- [[Editor and Track Package Workflow]]
+- [[Further Investigation]]
 
-The accepted custom path hooks at `$66C2`, composes into the retail `$4270` frame-0 payload, then resumes the untouched renderer.
+## Main track graphical resources
 
-## Current-lap glyph table
+A custom circuit package provides:
 
-Runtime `$6EA4` contains 16 eight-byte slots:
+- `background.bin`
+- `foreground.bin`
+- `surface.bin`
+- `recovery.bin`
 
-```text
-0 1 2 3 4 5 6 7 8 9 10 11 12 F solid blank
-```
+Earlier development builds reused/deferred writes into destinations supplied by the retail resource loader.
 
-Visible glyphs are seven rows plus one padding byte.
+That architecture is superseded.
 
-Retail 10/11/12 are pre-composed seven-pixel glyphs. Their exact construction proves:
+### Test 32 isolation result
 
-```text
-double_digit_row = $40 OR (single_units_digit_row >> 1)
-```
+Circuit 15 previously produced an allocator fault at `$B8D4`.
 
-This extends naturally through 13–19 without widening the tower.
+The corrupt allocator pointer was found as literal bytes in `background.bin`.
 
-## Shared renderer
+Test 32 suppressed only the custom background replacement path. The circuit then loaded with the Illinois/template background, isolating the custom background write as the failing path.
 
-`$6B02` is shared by both timer and current-lap display.
+### Test 33 permanent resource storage
 
-Proved paths:
-
-```text
-Timer:
-$6A22 -> $6B02
-
-Current lap:
-$69B8 ... $69C8/$69CC -> $6B02
-```
-
-Do not patch `$6B02` globally for lap extension.
-
-The shared renderer saves/restores **A5-A6**:
-
-```asm
-$6B02  MOVEM.L A5-A6,-(SP)
-...
-$6B72  MOVEM.L (SP)+,A5-A6
-```
-
-## Failed intermediate tests
-
-Test 20 patched inside the shared renderer. Runtime symptoms included +2-looking lap progression and timer corruption.
-
-Test 21 moved the patch to the lap path but reproduced the save/restore contract incorrectly as D1-D2, corrupting A5/A6. The next pass faulted at `$69BC`. It also double-applied the custom glyph offset.
-
-Both tests are rejected.
-
-## Test 22 — runtime-proven
-
-Test 22 patches only the lap-specific tail-call.
-
-Display contract:
+Test 33 stores the active custom graphical payloads in dedicated high Chip RAM:
 
 ```text
-0–12   original retail renderer/tables
-13–19  extended glyphs using the exact retail double-digit rule
-20     original retail F
-100    relocated custom finish -> F
-101    relocated secondary state -> solid
-other  blank fail-safe
+$80000 background
+$8D000 foreground
+$90000 surface
+$92000 recovery
 ```
 
-The timer remains completely on the retail path and works normally.
+Four private resource-directory entries at `$95500` point to those payloads.
 
-This is the current authoritative lap-tower implementation.
+Only the active race record is repointed. The global retail resource table is left intact, and the previous active race's template pointers are restored on event transition.
+
+This allows race 1, race 2 and later custom races to reuse the same active slots safely.
+
+## Gasoline Alley MiniMap
+
+`preview.bin` remains the custom MiniMap source.
+
+Test 33 loads the file into:
+
+```text
+$93000
+```
+
+The established post-decrunch hook around `$4440` remains the correct object-conversion point.
+
+At that hook the permanent high-memory source is copied into the retail temporary preview buffer immediately before conversion into the Gasoline Alley object.
+
+The file is not reopened at the conversion hook.
+
+## Circuit name
+
+The Gasoline Alley name remains separate from `race_setup.bin`.
+
+`name.bin`:
+
+```text
+size      $12
+bytes 0-16 display field
+byte 17   NUL
+destination race+$70..+$81
+```
+
+The setup-time copy path is sufficient. The unsuccessful late name-renderer experiments are not required and should not be reintroduced.
+
+## Regional maps
+
+The established regional-map replacement remains event-local.
+
+Known IDs:
+
+| ID | Map |
+|---:|---|
+| 0 | USA |
+| 1 | World |
+| 2 | North America |
+| 3 | South America |
+| 4 | Europe |
+| 5 | Africa |
+| 6 | Asia |
+| 7 | Australasia |
+
+`presentation.bin` may select the map for a custom package.
+
+## Resource ownership principle
+
+Custom package graphics must be treated as custom-owned active data.
+
+They must not depend on a retail allocator/decompression destination remaining valid after the load call that produced it.
+
+That principle is now embodied in the test-33 high-memory architecture.

@@ -1,62 +1,54 @@
 # Further Investigation
 
-This is the **only** wiki page for open work. Other pages should contain settled findings.
+This is the **only** wiki page for unresolved work. Settled findings belong on their subject pages.
 
-## Next milestone — complete multi-event custom championship
+## WHDLoad 1.3 release validation
 
-The strongest next milestone is to turn the single-custom-circuit proof into a robust multi-event editor-to-runtime workflow.
+Test 33 is the current working candidate, but complete release validation should still cover:
 
-### 1. Reconcile editor with test 22
+- several consecutive custom races, not only the previously failing race-2 case;
+- two custom circuits sharing the same retail structural template;
+- transitions custom → custom, custom → retail and retail → custom;
+- all four main graphical resources changing between events;
+- MiniMap, circuit name, regional map, race setup, pits and routes together;
+- `MemConfig=1` with `CUSTOM2` off: retail should run with the original `$80000` footprint;
+- `MemConfig=1` with `CUSTOM2=1`: should abort cleanly with the intended memory message;
+- final removal or retention decision for the `$95F00` diagnostic page before release 1.3.
 
-- authored lap maximum 20;
-- preview `1..19,F`;
-- preserve total-lap compositor internally;
-- warn about unsupported same-template custom combinations.
+Do not reopen the old `$75A90/$75AE8`, `$7E000` or deferred-background schemes unless new runtime evidence contradicts test 33.
 
-### 2. Prove all eight package components together
+## Variable championship length
 
-For at least one custom circuit, runtime-test:
+IHPL already contains a count word and the editor parser/serializer is structurally count-driven.
 
-- background;
-- foreground;
-- surface;
-- recovery;
-- preview;
-- waypoints;
-- race setup including starts/pits/flag;
-- presentation/regional map.
+The runtime still requires exactly 11 events.
 
-### 3. Solve same-template custom-event isolation
+Future work, only if wanted, is to make native progression/end-of-championship logic use the playlist count rather than the fixed retail 11-event contract.
 
-Do not revive the failed test-16 arbitrary relocation.
+## Route-count expansion
 
-Investigate applying custom waypoint/pit/package data at event/race setup time while keeping the stock runtime addresses. Then prove two different `circuit_10+` packages derived from the same retail template in one playlist.
+The current editor does not add or remove waypoint records.
 
-### 4. Prove a mixed 11-event championship
+Future variable-route-count authoring may need:
 
-Target:
+- point insertion/removal;
+- boundary/shared-start maintenance;
+- stronger topology validation;
+- package import/export rules for non-retail route shapes.
 
-- stock + custom circuits;
-- repeated structural templates;
-- different lap totals up to 20;
-- regional maps/markers;
-- correct race progression;
-- correct standings and Average MPH.
+This is separate from the now-settled bytewise-complement decode.
 
-## Average MPH — low-priority follow-up only
+## Race structure semantics
 
-Core behaviour is now resolved:
+Two fields remain intentionally unresolved:
 
-- race average = sampled accumulator / sample count;
-- each race average contributes to a running championship total;
-- championship average = running total / 11;
-- no 11-entry per-race MPH history has been found.
+- the broader semantic meaning of `race+$6A.w` beyond its proven grid-X mirror effect;
+- pit record `+$14.w`.
 
-Optional FS-UAE watchpoints could label the exact speed units and sampling cadence, but this is not a blocker.
+Trace their consumers only when an editor/runtime feature genuinely needs those meanings.
 
-## Other checks
+## Editor backlog
 
-- confirm all player colours for tower values 13–19;
-- confirm retail-length races remain visually identical under `CUSTOM2=1`;
-- confirm human and AI finish cleanly at 20 laps;
-- check for any remaining post-race UI assumptions tied to the retail 12-lap maximum.
+The user expects several further **small editor changes**.
+
+Treat each as a targeted task under `AGENTS.md`. Do not convert each request into a new project-wide investigation or documentation pass.
