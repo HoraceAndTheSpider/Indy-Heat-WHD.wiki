@@ -139,9 +139,9 @@ The editor exports decompressed runtime payloads. For example, a circuit backgro
 
 If that raw `$C800` data is copied over the destination **before** the game executes its normal decrunch step, the original decruncher will interpret the bitmap as an Imploder stream. The replacement must therefore happen only after the original compressed block has been decrunched, or at another proved post-decrunch point.
 
-## Current v1.2 background override — runtime-proven
+## Historical v1.2 background override — runtime-proven stepping stone (superseded)
 
-The development slave's current background mechanism is:
+The earlier development slave background mechanism was:
 
 ```text
 game requests a compressed circuit background
@@ -161,9 +161,9 @@ normal track setup continues
 
 Track setup loads the associated support resources after the background, providing a safe subsequent loader call on which the pending background replacement can be applied.
 
-This path has been confirmed in the game with an editor-exported modified background.
+This path was confirmed in the game with an editor-exported modified background. It is retained here because it proved the required post-decrunch timing, but it is **not** the current custom-circuit storage architecture.
 
-The current source still uses development filenames such as:
+That historical development path used filenames such as:
 
 ```text
 indyheat_res39_background.bin
@@ -171,6 +171,26 @@ indyheat_res4D_background.bin
 ```
 
 The final user-facing convention should be track-centric (`track01_background.bin`, etc.); resource IDs should remain an implementation detail.
+
+
+## Current test-34 custom-resource architecture
+
+The v1.2 deferred replacement above was superseded after allocator corruption was isolated to custom writes into retail-owned destinations.
+
+Current `1.3 test 34` loads active `circuit_10+` graphical resources directly into fixed high-memory slots:
+
+```text
+$80000  background
+$8D000  foreground
+$90000  surface
+$92000  recovery
+```
+
+Four private resource-directory entries at `$95500` point at those payloads. Only the active race record is repointed; the global retail resource directory is left unchanged. Known retail allocator/load/free call sites are bypassed only while those private entries refer to the dedicated custom range.
+
+This is the current answer to deterministic +0/+1/+2/+3 replacement. Do **not** restart the old “how do we replace foreground/surface/recovery?” investigation from the v1.2 state.
+
+See [[WHDLoad Runtime Overrides and Custom Track Loading]] for the complete active-arena map.
 
 ## WHDLoad implementation
 
@@ -182,10 +202,10 @@ That page documents:
 
 - `patch_boot` compact setup application;
 - patched sector loader behaviour;
-- the runtime-proven `$C800` background override;
+- the historical post-decrunch `$C800` background proof and the current fixed high-memory replacement;
 - the exact native event pointer/advance/sentinel code;
-- optional playlist insertion;
-- Track 11+ staging design.
+- playlist/custom-package insertion;
+- the reusable test-34 active custom-circuit arena.
 
 This page retains only the disk/resource-loader facts needed to understand those patches.
 
@@ -221,17 +241,8 @@ The game keeps it at `A6+$3DD6`, starts at `$5902`, advances by `$82`, and termi
 
 See [[Race, Car and Pit Runtime Structures]] for the code trace and [[WHDLoad Runtime Overrides and Custom Track Loading]] for playlist implications.
 
-## Remaining loader work
+## Unresolved loader/runtime work
 
-Still open:
-
-- deterministic raw replacement for +1 foreground;
-- +2 surface replacement;
-- +3 recovery replacement;
-- standalone waypoint loading;
-- versioned reusable track setup;
-- Track 11+ resource staging.
-
-These are tracked only on [[Further Investigation]].
+All genuinely unresolved loader/runtime questions are tracked **only** on [[Further Investigation]]. The former v1.2 list of foreground/surface/recovery replacement and Track-11+ staging tasks is intentionally removed because test 34 has already supplied the current implementation.
 
 For the user-facing save/import model built on these structures, see [[Editor and Track Package Workflow]].

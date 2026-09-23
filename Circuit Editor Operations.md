@@ -86,3 +86,10 @@ Surface painting works on the real 160×112 logical map, so one cell always repr
 ### Foreground
 
 Foreground editing works at native 320×256 one-pixel resolution. Right-click paints the opposite of the selected foreground value. `$2804` resources preserve the four bytes trailing the `$2800` bitmap.
+
+
+## Race retail-graphics inspector
+
+Race mode includes a development retail-graphics/animation inspector. Its purpose is visual inspection/alignment against authentic `Disk.1` assets; it is not a separate source of reverse-engineering truth.
+
+The v0.102 implementation initially labelled `$10/$11` as cars. That label is superseded: `$10/$11` are driver/face banks and `$38` is the racing-car bank. Use [[Race Presentation and Graphics Resources]] for the canonical frame and palette mapping.

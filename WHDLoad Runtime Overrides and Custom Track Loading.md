@@ -1,39 +1,58 @@
 # WHDLoad Runtime Overrides and Custom Track Loading
 
-This page records the current custom-circuit runtime architecture for Indy Heat 1.3.
+Updated: 23 September 2026
 
-See also:
-
-- [[Race, Car and Pit Runtime Structures]]
-- [[Race Presentation and Graphics Resources]]
-- [[Editor and Track Package Workflow]]
-- [[Further Investigation]]
+This page records the current custom-circuit runtime architecture. Historical experiments belong here only where they explain the current design; unresolved work is kept only on [[Further Investigation]].
 
 ## Runtime gate and release line
 
-Custom-track mode remains gated by:
+Custom-track mode is gated by:
 
 ```text
 CUSTOM2=1
 ```
 
-The final release remains **1.3**. Development builds are sequential `1.3 test N`.
+Final release line: **1.3**. Development builds use sequential `1.3 test N` identifiers.
 
-The current tested candidate is **1.3 test 33**.
+Current checked-in source declares:
+
+```text
+1.3 test 34
+```
+
+The slave requires WHDLoad v20 for `ws_MemConfig` support.
+
+## Memory configurations
+
+Default custom-capable configuration:
+
+```text
+BaseMem = $C0000    ; 768 KiB Chip RAM
+```
+
+Retail-only low-memory configuration:
+
+```text
+MemConfig=1
+BaseMem = $80000    ; original 512 KiB footprint
+```
+
+If `CUSTOM2=1` is requested without memory extending through the complete custom arena, the slave aborts visibly rather than attempting a partial load.
 
 ## Championship progression
 
-The established native championship structure remains:
+Native event progression remains:
 
-| Item | Value |
-|---|---:|
-| first race record | `$5902` |
-| race-record size | `$82` |
-| event progression | `+$82` |
-| end sentinel | `$5E98` |
-| current event count | 11 |
+```text
+first race record  $5902
+race-record size   $82
+active pointer     A6+$3DD6
+advance            +$82
+end sentinel       $5E98
+current count      11 events
+```
 
-The slave tracks the game's native progression rather than maintaining an unrelated event sequence.
+The custom loader follows this native event progression rather than maintaining an unrelated race pointer.
 
 ## Playlist formats
 
@@ -47,11 +66,11 @@ Both current playlist versions are `$34` bytes, big-endian.
 +06.w count   = 11
 +08    11 × {
           physical Track ID.w 1..10
-          laps.w $FFFF = inherit
+          laps.w $FFFF = inherit destination event
        }
 ```
 
-The retail physical order is:
+Retail physical order:
 
 ```text
 1,6,2,3,4,5,7,8,9,10,6
@@ -65,11 +84,11 @@ The retail physical order is:
 +06.w count   = 11
 +08    11 × {
           circuit ID.w 0..99
-          laps.w $FFFF = inherit, otherwise 1..20
+          laps.w $FFFF = inherit
        }
 ```
 
-The equivalent retail v2 order is:
+Equivalent retail v2 order:
 
 ```text
 0,5,1,2,3,4,6,7,8,9,5
@@ -77,60 +96,9 @@ The equivalent retail v2 order is:
 
 `0..9` select the ten retail structural templates. `10..99` select custom-library circuits.
 
-## Test 30–32 failure diagnosis
+For `circuit_10+`, `template.bin` (big-endian word `0..9`) explicitly selects the retail structural template when present. Older packages without it retain the test-17 unique route-count inference for compatibility.
 
-The earlier implementation still wrote custom graphical payloads into destinations obtained from the retail loader/decompressor.
-
-Circuit 15 exposed a repeatable access fault at:
-
-```text
-PC = $B8D4
-```
-
-during the game's allocator/free-list walk.
-
-The corrupt pointer value:
-
-```text
-$FC1C603F
-```
-
-was found literally in `circuit_15/background.bin` at offset `$2A08`.
-
-That made the custom background path the prime overwrite source rather than the waypoint arena.
-
-**Test 32** disabled custom background replacement. The game then loaded using the Illinois/template background. This isolated the fault to the background replacement mechanism and justified replacing the architecture rather than moving another scratch buffer.
-
-## Test 33 memory configuration
-
-Test 33 requires WHDLoad v20 for `ws_MemConfig`.
-
-Default configuration:
-
-```text
-BaseMem = $C0000
-```
-
-This gives 768 KiB Chip RAM and is the custom-capable default.
-
-Low-memory configuration:
-
-```text
-MemConfig=1
-BaseMem = $80000
-```
-
-This preserves the original 512 KiB retail footprint.
-
-When `CUSTOM2=1`, the slave checks the live BaseMem size. If the low-memory configuration is active it aborts with:
-
-```text
-Custom track mode needs default memory; remove MemConfig=1
-```
-
-Retail users can therefore opt into the original memory footprint without custom-track mode reserving the extra Chip RAM.
-
-## Dedicated active custom-circuit arena
+## Reusable active custom arena
 
 The original game owns:
 
@@ -138,7 +106,7 @@ The original game owns:
 $00000..$7FFFF
 ```
 
-Test 33 reserves one active custom-circuit arena above that range:
+The custom-capable default reserves one reusable active-circuit arena above that range:
 
 | Address | Purpose |
 |---:|---|
@@ -147,86 +115,182 @@ Test 33 reserves one active custom-circuit arena above that range:
 | `$90000` | surface |
 | `$92000` | recovery |
 | `$93000` | preview source |
-| `$94000` | IHWP scratch / compact runtime routes |
+| `$94000` | IHWP / compact runtime routes |
 | `$95000` | four-pit block |
 | `$95100` | race setup |
 | `$95200` | presentation |
 | `$95300` | name |
 | `$95400` | template |
 | `$95500` | four private resource-directory entries |
-| `$95F00` | diagnostic page |
+| `$95F00` | diagnostics |
 | `$96000` | exclusive minimum custom-mode end |
 
-Every custom event overwrites these same slots. There is no per-race accumulation.
+Every custom event overwrites these same slots. There is no permanent custom arena per championship event.
 
-The remaining `$96000..$BFFFF` is reserve space in the default `$C0000` allocation.
+The remaining `$96000..$BFFFF` is reserve space within the default `$C0000` allocation.
 
 ## Background, foreground, surface and recovery
 
-For an active `circuit_10+`:
+For active `circuit_10+`:
 
-1. each mandatory payload is loaded directly into its dedicated high-memory slot;
-2. four private 22-byte copies of the selected template's resource-directory entries are built at `$95500`;
+1. all four mandatory graphical payloads load directly into their dedicated high-memory slots;
+2. four private 22-byte copies of the selected template's resource-directory entries are created at `$95500`;
 3. their runtime pointers are changed to the corresponding high-memory payloads;
 4. only the active race record is repointed to those private entries;
-5. the global retail resource table remains untouched;
+5. the global retail resource table is never modified;
 6. on event transition the previous race record's original template pointers are restored.
 
-The game normally calls its allocator/load/free routines for these resources. Test 33 intercepts the known call sites and bypasses the retail allocator only when the private resource pointer is in the dedicated `$80000..$92FFF` range.
+Known retail allocator/load/free call sites are bypassed only when those private entries address the dedicated `$80000..$92FFF` custom range.
 
-This supersedes the old deferred-write design.
+No `circuit_10+` background/foreground/surface/recovery payload is written into a transient retail allocator/decompression destination.
+
+## Historical allocator fault and why this architecture exists
+
+Earlier deferred-replacement work produced a repeatable allocator/free-list fault at:
+
+```text
+PC = $B8D4
+```
+
+The corrupt pointer value:
+
+```text
+$FC1C603F
+```
+
+was found literally in a custom `background.bin`, proving that the replacement path could overwrite allocator-owned state.
+
+A diagnostic build that suppressed custom background replacement then loaded using the template background. That isolated the unsafe background destination and led to the fixed high-memory architecture above.
+
+Do not return to the old deferred `$75A90/$75AE8` or `$7E000` schemes unless new runtime evidence directly contradicts test 34.
 
 ## MiniMap
 
-`preview.bin` is loaded into the permanent source slot at:
+`preview.bin` loads permanently for the active event at:
 
 ```text
 $93000
 ```
 
-The existing post-decrunch hook around `$4440` remains the correct presentation hook.
-
-At that point the slave copies the high-memory preview into the retail temporary raw preview buffer immediately before the game converts it into the Gasoline Alley object.
+The established post-decrunch hook around `$4440` remains the presentation conversion point. Immediately before the game converts the retail raw preview into its object, the slave copies the high-memory custom preview into the temporary raw preview buffer.
 
 The package file is not reopened at the conversion hook.
 
+
+## Custom circuit identity and presentation
+
+A custom circuit remains distinct from the retail template used to host its structure. `preview.bin`, `name.bin`, presentation data and the four track resources should therefore describe the actual selected custom circuit rather than silently presenting the host retail circuit.
+
+This was particularly important during earlier MiniMap/name debugging: a successful structural fallback to a template is not permission to substitute template presentation data for a selected custom package.
+
 ## Routes
 
-`waypoints.bin` remains IHWP v1 with three routes.
+`waypoints.bin` is IHWP v1 with three routes.
 
-The correct stored/runtime relationship is:
+Stored/runtime relationship:
 
 ```text
 runtime byte = stored byte XOR $FF
 ```
 
-Equivalent field conversion:
+Field conversion:
 
 ```text
-+0.w X        -> NOT.W
-+2.b progress -> NOT.B
-+3.b Y        -> NOT.B
-+4.w link     -> NOT.W
++0.w X        NOT.W
++2.b progress NOT.B
++3.b Y        NOT.B
++4.w link     NOT.W
 ```
 
-This matters for authored backward links. The former `NEG/ADD #13` test hypothesis could accidentally produce the expected `+6` for common retail-style links while corrupting other valid topology.
+The file is loaded at `$94000`, decoded/compacted and every relative link is validated before the active route descriptors are committed.
 
-The file is loaded at `$94000`, compacted in place, and every decoded relative link is validated before route descriptors are committed.
+Current custom routes retain each route's independent point 0 and explicit boundary. No retail shared-boundary byte alias is required between A/B or B/C.
 
-## Pits and mandatory loading
+The selected retail template's descriptor `+$0A` words remain inherited.
 
-The four `$16`-byte pit records occupy `$58` bytes and are copied to:
+## Pits, race setup, presentation and name
+
+The four `$16`-byte pit records occupy `$58` bytes at:
 
 ```text
 $95000
 ```
 
-The active race's pit pointer is repointed there.
+The active race pit pointer is repointed there.
 
-A custom circuit is **all-or-nothing**. Mandatory graphical assets, route relocation and pit installation must succeed. Failure aborts visibly; it must not silently continue using copied retail/template data.
+Additional active package data is staged at:
 
-## Current runtime status
+```text
+$95100  race_setup
+$95200  presentation
+$95300  name
+$95400  template
+```
 
-The user reported that **1.3 test 33 appears to be working** in the scenario that previously failed on race 2.
+The established package members remain:
 
-Treat that as the current acceptance result, while keeping broader multi-template/multi-event release testing on [[Further Investigation]].
+```text
+background.bin
+foreground.bin
+surface.bin
+recovery.bin
+preview.bin
+waypoints.bin
+race_setup.bin
+presentation.bin
+name.bin       optional
+template.bin   optional for legacy compatibility, emitted by current editor
+```
+
+## Mandatory custom loading
+
+A selected custom circuit is **all-or-nothing**.
+
+Resource/template/route/pit installation failures use an explicit WHDLoad error path rather than continuing with copied retail/template data.
+
+Current diagnostic failure classes include:
+
+```text
+1  template
+2  routes
+3  pits
+4  assets
+```
+
+Retail/template data may be an explicit structural host, but a runtime-selected custom circuit must materialise its own mandatory custom assets.
+
+## Lap override and extended lap states
+
+Explicit playlist lap override is applied last. For a custom event:
+
+```text
+$FFFF  retain package-authored race_setup lap total
+1..20  explicit playlist override
+```
+
+Custom mode retains the runtime-proven current-lap presentation through 20 laps. To avoid collision with retail special live-lap values 13/14, exact `CUSTOM2=1` mode relocates those reserved states to:
+
+```text
+100  custom finish state
+101  secondary relocated sentinel/state
+```
+
+The shared timer/current-lap renderer at `$6B02` remains untouched.
+
+## Current runtime contract
+
+```text
+CUSTOM2=1 custom mode
+circuit IDs 0..99
+11 championship events
+1..20 laps per custom race
+one reusable active custom arena
+mandatory custom assets: no silent fallback
+```
+
+
+## Boundary between editor and slave
+
+The HTML5 editor may infer, validate or simplify authoring data, but the package must contain explicit runtime assets/structures. The WHDLoad patch should not reproduce editor-only heuristics such as Auto Foreground generation, Brush Manager metadata interpretation or recolouring rules.
+
+IHBR/Brush Manager metadata is editor-only authoring information. The Amiga runtime consumes the resulting circuit assets, not the brush catalogue.

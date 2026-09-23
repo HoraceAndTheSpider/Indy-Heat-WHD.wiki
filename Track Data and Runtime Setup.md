@@ -1,5 +1,9 @@
 # Track Data and Runtime Setup
 
+Updated: 23 September 2026
+
+This page is the quick reference for physical circuit templates and the four main per-track resource layers. Loader details are on [[Disk Image, Loader and Runtime Resource Map]]; routes and race structures have their own dedicated pages.
+
 ## Physical templates
 
 | ID | Circuit | Direction |
@@ -17,28 +21,67 @@
 
 Event 11 reuses Indianapolis.
 
-Native championship records start at `A6+$5902`, advance by `$82`, and use the established `$5E98` sentinel/end area. Active race pointer: `A6+$3DD6`.
+Native championship records:
+
+```text
+first race record  A6+$5902
+record advance     +$82
+end/sentinel       $5E98
+active pointer     A6+$3DD6
+current count      11
+```
 
 ## Track resources
 
-Canonical base IDs:
+Canonical base resource IDs:
 
 ```text
 39 3D 41 45 49 4D 5A 5E 62 66
 ```
 
-Each physical template has:
+Each physical template owns four consecutive resources:
 
-- `+0`: 320×256 5-plane background;
-- `+1`: foreground/occlusion bitmap, normally `$2800` bytes;
-- `+2`: `$1180` packed 2bpp surface map = 160×112 logical cells;
-- `+3`: `$0460` recovery-heading field = 40×28 bytes.
+```text
+base+0  320×256, 5-plane Backdrop/background
+base+1  320×256, 1bpp foreground/occlusion bitmap
+base+2  $1180 packed 2bpp Surface map = 160×112 logical cells
+base+3  $0460 Recovery heading field = 40×28 bytes
+```
 
-`+2` cells cover 2×2 gameplay pixels. `+3` supplies the proved recovery/collision heading value per 8×8 gameplay cell.
+Spatial scale:
+
+```text
+Surface cell    2×2 gameplay pixels
+Recovery cell   8×8 gameplay pixels
+```
+
+Surface classes:
+
+```text
+0  Normal
+1  Edge / collision response
+2  Slowdown A
+3  Slowdown B
+```
+
+The Recovery byte is the proved recovery/collision heading for that 8×8 cell. It is not the normal route-driving heading source for the `$38` car graphics.
+
+## Race-record resource links
+
+The four longs at race offsets:
+
+```text
++$36
++$3A
++$3E
++$42
+```
+
+point at `+2.w` inside the four consecutive resource-directory entries for the selected track. This links a race record directly to its Backdrop/Foreground/Surface/Recovery set.
 
 ## Compact race setup
 
-The package `race_setup.bin` is `$68` bytes and carries selected race data including:
+Package `race_setup.bin` is `$68` bytes and carries the established authoring subset:
 
 ```text
 race+$28          laps
@@ -47,17 +90,38 @@ race+$62/+66/+6A  start/grid origin/orientation
 race+$32          four pit slots, $58 bytes total
 ```
 
+Exact pit/race layout is on [[Race, Car and Pit Runtime Structures]].
+
 ## Regional maps
 
-Runtime replacement is proved through resource `$16`, frame payload at `+$177C`, size `$093A`. Test 5 proved selecting Europe/map ID 4 displayed Europe in game.
+Runtime replacement is proved through resource `$16`, frame payload at `+$177C`, size `$093A`.
+
+Known map IDs:
+
+```text
+0 USA
+1 World
+2 North America
+3 South America
+4 Europe
+5 Africa
+6 Asia
+7 Australasia
+```
+
+The earlier runtime test selecting map ID 4 visibly displayed Europe in game.
 
 ## Lap range
 
-Retail live states immediately above lap 12 are special states. Custom mode relocates those states and test 22 defines the supported complete range as:
+Earlier work established that retail live values immediately above lap 12 are special states. Custom mode relocates those states and the currently supported complete race-length contract is:
 
 ```text
-1–19  numeric current lap
-20    final lap shown as F
+1..19  numeric current lap
+20     final lap shown as retail F
 ```
 
-Do not advertise 21–99 as gameplay-supported merely because the total-lap BOB can render two digits.
+Do not advertise 21–99 as gameplay-supported merely because the total-lap compositor can draw larger two-digit values.
+
+## Custom circuit staging
+
+Current `1.3 test 34` custom circuits reuse fixed high-memory slots for the active Backdrop, Foreground, Surface, Recovery, preview, routes and race data. The complete map is on [[WHDLoad Runtime Overrides and Custom Track Loading]].
