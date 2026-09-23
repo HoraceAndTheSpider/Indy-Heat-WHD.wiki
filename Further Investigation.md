@@ -12,10 +12,9 @@ The major graphics locations and normal selectors are now settled on [[Race Pres
 - identify resource `$0C`;
 - classify the 80 non-normal-driving `$38` frames inside each 112-frame perspective block (`+0..39` and `+72..111` relative to each block);
 - determine the exact consumer/state distinction between `$10` and `$11`, particularly why IDs `04,05,13,15,26,37` are not simple mirrors;
-- confirm the semantic name of the driver/car `+$1B` 0/1 selector. Its **effect** is already proved: it chooses male/female `$08` PIT-board attendant sequences. The current portrait evidence strongly suggests a driver sex/gender flag;
-- if needed for UI wording, identify which physical side corresponds to normal `$05` pit-crew presentation 0 versus presentation 1.
+- identify which physical side, if any fixed side naming is appropriate, corresponds to normal `$05` pit-crew presentation 0 versus presentation 1.
 
-Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, or the established `$05/$08` frame-family ranges.
+Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame-family ranges, or the confirmed female-driver `+$1B` lookup.
 
 ## Runtime-test the experimental per-route sequence squash
 

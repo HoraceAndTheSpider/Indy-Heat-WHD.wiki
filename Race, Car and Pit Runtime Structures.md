@@ -2,7 +2,7 @@
 
 Updated: 23 September 2026
 
-This page records established race, grid-car, driver and pit runtime structures. It is a data reference, not an editor-controls page.
+This page records established race, grid-car, driver and pit runtime structures.
 
 See also:
 
@@ -26,7 +26,7 @@ active pointer A6+$3DD6
 
 The custom playlist/runtime work deliberately follows this native progression.
 
-### Established race fields used by the editor/runtime
+### Established mapped race fields
 
 The full `$82` record contains additional fields, but the currently authored/consumed setup subset is:
 
@@ -145,7 +145,7 @@ Lookup entries with value **1** are:
 03 04 05 08 09 13 19 22 28 37 40 43
 ```
 
-The correctly coloured portrait sheet on [[Race Presentation and Graphics Resources]] provides the visual cross-check. Current visual evidence strongly supports interpreting this as a driver-sex/gender presentation flag, but that semantic name remains a documented interpretation rather than a code-labelled field; final semantic confirmation stays on [[Further Investigation]].
+The correctly coloured portrait sheet on [[Race Presentation and Graphics Resources]] provides the visual cross-check. The project owner has now confirmed that these zero-based IDs are the female drivers, so `+$1B` is treated as the **female-driver / PIT-board presentation flag** rather than an unresolved hypothesis.
 
 A nearby transient path can copy `+$17` into `+$1B` and then clear `+$17`. Its broader purpose remains unresolved.
 
@@ -200,7 +200,7 @@ Custom routes retain each authored route's independent point 0 and explicit boun
 
 ## Waypoint stored/runtime conversion
 
-Custom route records use the same established bytewise complement as the editor:
+Custom route records use the established stored/runtime bytewise complement:
 
 ```text
 stored XOR $FF = runtime

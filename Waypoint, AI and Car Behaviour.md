@@ -2,7 +2,7 @@
 
 Updated: 23 September 2026
 
-This page is the canonical route/waypoint data reference. The six-byte encoding, explicit link topology and progress/sequence behaviour are settled findings and should not be re-researched merely because a new editor feature needs to consume them.
+This page is the canonical route/waypoint data reference. The six-byte encoding, explicit link topology and progress/sequence behaviour are settled findings and should not be re-researched without contradictory runtime or source evidence.
 
 ## Six-byte waypoint record
 
@@ -50,7 +50,7 @@ Physical `+6` succession is therefore **not** equivalent to the route link. Bran
 
 Each race has three route descriptors. The descriptor start/end arithmetic defines the ordinary six-byte records plus an explicit boundary record at the descriptor end.
 
-The editor/parser therefore exposes:
+The parsed structure is therefore represented as:
 
 ```text
 points[]       ordinary editable records
@@ -99,13 +99,11 @@ Retail routes contain:
 
 Consequently, “cleaning” route data must not blindly renumber every physical point.
 
-The default editor cleanup removes a sequence ordinal only when it is unused across all three routes. Experimental per-route compaction remains a runtime-test item on [[Further Investigation]].
+The retail data shows that sequence gaps can be meaningful across routes: a sequence ordinal should not be assumed redundant merely because one route does not use it. Independent per-route compaction remains a runtime-test item on [[Further Investigation]].
 
 ## AI Turbo marker
 
-The high bit of `+2.b` is a separate proved marker used by the AI path. The editor exposes it as **AI Turbo**.
-
-It is route-specific data. Hiding a route must also hide its Turbo markers and non-default-link overlay data from that route.
+The high bit of `+2.b` is a separate proved **AI Turbo** marker used by the AI path. It is route-specific data.
 
 ## Human lap validation
 
@@ -131,7 +129,7 @@ That experiment proved that simply copying records to arbitrary private storage 
 
 Test 17 wrote the package's stored/complemented records into the **original Illinois waypoint addresses**. Runtime behaviour then worked correctly.
 
-This proved the editor export/byte encoding was valid and isolated the test-16 relocation implementation as the fault.
+This proved the package stored-byte encoding was valid and isolated the test-16 relocation implementation as the fault.
 
 ### Test 34 — current custom route arena
 
@@ -153,6 +151,6 @@ This is the current custom-route model. Therefore the old statement “arbitrary
 
 ## Normal driving direction versus Recovery direction
 
-The `+3` track resource is a 40×28 recovery/collision heading field. It is **not** the source to use for normal `$38` car rotation in a route-driving preview.
+The `+3` track resource is a 40×28 recovery/collision heading field. It is **not** the normal `$38` racing-car rotation source.
 
-A normal route preview should derive heading from route tangent/look-ahead geometry, quantise it through the established 32-step car formula and select perspective from projected screen Y. See [[Race Presentation and Graphics Resources]].
+Normal car presentation uses the vehicle/driving heading, quantised through the established 32-step `$38` formula, with perspective selected from projected screen Y. See [[Race Presentation and Graphics Resources]].

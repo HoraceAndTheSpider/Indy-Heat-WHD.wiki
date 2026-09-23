@@ -2,36 +2,36 @@
 
 Updated: 23 September 2026
 
-This page is the canonical graphics/resource mapping. It deliberately records frame ranges, palettes and decoder layouts in enough detail that future editor work does not need to rediscover them from `Disk.1`.
+This page is the canonical reverse-engineering reference for Indy Heat race and presentation graphics. It records resource identities, binary layouts, palettes, frame ranges and the selectors used by the original game so that later work does not need to re-extract or re-identify the same data.
 
-See also [[Race, Car and Pit Runtime Structures]] for the runtime fields that select these graphics and [[Further Investigation]] for the small number of identities/consumer semantics that remain unresolved.
+See also [[Race, Car and Pit Runtime Structures]] for the live structures that select these graphics, and [[Further Investigation]] for the small set of identities or consumer semantics that remain unresolved.
 
 ## Race graphic resource catalogue
 
 Current established meanings:
 
-| ID | Interpretation | Current confidence / notes |
-| --- | --- | --- |
-| `$05` | Pit crew | established; 304 frames, four 76-frame colour families |
-| `$06` | Damage/debris | strong data/visual evidence |
-| `$07` | Damaged-car smoke plume | strong data/visual evidence |
-| `$08` | PIT-board attendants | established; 64 frames, four 16-frame colour families |
-| `$09` | unresolved race-object bank | unresolved; tracked only on [[Further Investigation]] |
-| `$0A` | High-damage car-on-fire overlay | user-confirmed identity |
-| `$0B` | Out-of-fuel overlay | user-confirmed identity |
-| `$0C` | unresolved race-object bank | unresolved; tracked only on [[Further Investigation]] |
-| `$0D` | Speedometer | user-confirmed identity |
-| `$0E` | Speedometer / pit-status graphics | user-confirmed association |
-| `$0F` | Flag man / starting gun | established |
-| `$10` | Driver / face presentation bank A | established; 44 BOBs, five planes |
-| `$11` | Driver / face presentation bank B | established; 44 BOBs, five planes; mostly mirrored companion to `$10` |
-| `$38` | Racing cars | established; 336 descriptor-driven two-plane frames |
+| ID | Interpretation | Frames | Current confidence / notes |
+| --- | --- | ---: | --- |
+| `$05` | Pit crew | 304 | established; four 76-frame colour families |
+| `$06` | Car damage/debris effects | 64 | strong data/visual evidence |
+| `$07` | Damaged-car smoke plume | 11 | strong data/visual evidence; exact consumer link still narrow/unresolved |
+| `$08` | PIT-board attendants | 64 | established; four 16-frame colour families |
+| `$09` | unresolved race-object bank | 56 | unresolved; tracked only on [[Further Investigation]] |
+| `$0A` | High-damage car-on-fire overlay | 33 | user-confirmed in game |
+| `$0B` | Out-of-fuel overlay | 26 | user-confirmed in game; exact internal grouping not fully named |
+| `$0C` | unresolved race-object bank | 25 | unresolved; tracked only on [[Further Investigation]] |
+| `$0D` | Speedometer | 17 | user-confirmed in game |
+| `$0E` | Speedometer / pit-status overlay | 6 | user-confirmed association; exact default/restoration role remains partly inferred |
+| `$0F` | Flag man / starting gun | 36 | established |
+| `$10` | Driver / face presentation bank A | 44 | established; five planes |
+| `$11` | Driver / face presentation bank B | 44 | established; five planes; mostly mirrored companion to `$10` |
+| `$38` | Racing cars | 336 | established; descriptor-driven two-plane frames |
 
-The earlier v0.102 editor label that described `$10/$11` as car banks is incorrect. **Do not preserve or reintroduce that interpretation.**
+The earlier interpretation of `$10/$11` as racing-car banks is wrong. The actual racing cars are resource `$38`.
 
 ## Generic race-object BOB format
 
-Resources such as `$05`, `$08`, `$0F`, `$10` and `$11` use the decoder format now implemented in `app/indyheat_race_graphics.js`.
+Resources such as `$05`, `$06`, `$07`, `$08`, `$09`–`$11` and `$0D`–`$0F` use the same self-describing BOB frame structure.
 
 Each frame begins with a 12-byte big-endian header:
 
@@ -45,7 +45,7 @@ Each frame begins with a 12-byte big-endian header:
 +0C    plane-major pixel payload
 ```
 
-Payload sizing:
+Payload sizing is:
 
 ```text
 rowBytes   = ceil(width / 16) * 2
@@ -53,19 +53,38 @@ planeBytes = rowBytes * height
 frameBytes = 12 + (planeBytes * planes)
 ```
 
-Transparency is tested in **source-index space before any display-palette remapping**.
+The payload is plane-major: all rows of plane 0, then all rows of plane 1, and so on. Transparency is tested in **source-index space** before display-palette remapping.
 
-Four-plane race objects use the established display-bank remap:
+A compact decoder can therefore walk a complete bank without a separate frame table:
 
 ```text
-display index = source + 4 * ((source >> 2) + 1)
+offset = 0
+while offset < resourceLength:
+    read 12-byte header
+    rowBytes   = ceil(width / 16) * 2
+    planeBytes = rowBytes * height
+    frameBytes = 12 + planeBytes * planes
+    decode plane-major pixels
+    offset += frameBytes
 ```
 
-Five-plane presentation objects (`$10/$11`) use their source index directly with the Gasoline Alley presentation palette.
+### Four-plane race-object colour remap
+
+For the four-plane race objects, the source nibble does not directly equal the final 32-colour palette entry. The established mapping is:
+
+```text
+displayIndex = source + 4 * ((source >> 2) + 1)
+```
+
+The frame's transparent source index must be tested **before** applying this mapping.
+
+### Five-plane presentation objects
+
+The `$10/$11` driver/face banks are five-plane objects and use the source index directly with the Gasoline Alley/presentation palette.
 
 ## Palette reference
 
-The Backdrop/race and Gasoline Alley/presentation palettes are different and must not be interchanged.
+The race/circuit and Gasoline Alley/presentation palettes are different and must not be interchanged.
 
 ![Race and presentation palette reference](images/palette_reference.png)
 
@@ -78,21 +97,17 @@ AAF CCF F99 FCA C74 CB2 C90 DD0
 080 1B0 6D0 9F0 900 C00 B33 F00
 ```
 
-Useful four-shade Backdrop families:
+Useful four-shade colour families are:
 
 ```text
-4..7    grey
+4..7    grey / white
 12..15  blue
 20..23  yellow
 24..27  green
 28..31  red
 ```
 
-Index 0 is also a common dark/base circuit colour and is one of the Auto Foreground road candidates.
-
 ### Gasoline Alley / presentation palette
-
-The driver/face banks and MiniMap/presentation work use:
 
 ```text
 000 EB9 D95 FFF 900 B33 C00 F00
@@ -101,13 +116,9 @@ The driver/face banks and MiniMap/presentation work use:
 FFA 5AF F99 F81 954 C74 C90 ED2
 ```
 
-This is the palette exported by `PRESENTATION_PALETTE_WORDS` in `app/circuit-package.js`.
-
 ## `$10/$11` driver / face banks
 
 Both resources decompress to **10,518 bytes** and parse strictly to **44 frames**.
-
-Established frame properties:
 
 ```text
 frame count                 44
@@ -117,43 +128,43 @@ indices                      0..43
 palette                      Gasoline Alley / presentation palette
 ```
 
-A clean contact sheet from the current master `Disk.1` is included below. `$10` and `$11` are displayed side-by-side for each ID.
+The following is the single canonical driver reference. `$10` and `$11` are shown side-by-side for every **zero-based** driver ID. `F` marks the IDs now confirmed as female by both the retail 44-byte lookup and visual inspection.
 
-![Driver and face banks 00-43](images/driver_faces_00_43.png)
+![Driver and face banks 00-43 with confirmed female IDs](images/driver_faces_00_43_female.png)
+
+Confirmed female IDs:
+
+```text
+03 04 05 08 09 13 19 22 28 37 40 43
+```
+
+Earlier tentative manual visual annotations used a different count and are superseded by the confirmed zero-based table above.
 
 ### Relationship between `$10` and `$11`
 
 For **38 of the 44 IDs**, `$11` is an exact horizontal pixel mirror of `$10`.
 
-The six exceptions are:
+The six non-simple-mirror IDs are:
 
 ```text
 04 05 13 15 26 37
 ```
 
-The following research sheet marks those exceptions and the separate `$1B` code lookup discussed on [[Race, Car and Pit Runtime Structures]].
+The exact presentation/state distinction represented by those six differences remains unresolved and is kept on [[Further Investigation]]. The identity of the resources themselves does not: `$10/$11` are driver/face graphics.
 
-![Annotated driver face banks](images/driver_faces_00_43_annotated.png)
+### Driver-sex selector link
 
-Legend used on the annotated sheet:
-
-```text
-L        code lookup gives driver/car +$1B = 1
-F?       earlier tentative visual female identification
-≠ mirror $11 differs from a simple horizontal mirror of $10
-```
-
-The `F?` marks are retained only as research annotation; they are not the canonical driver-sex table. The exact consumer-state distinction between the two banks, especially the six non-mirror cases, remains on [[Further Investigation]].
+The chosen driver ID is used by a 44-byte 0/1 lookup that populates live driver/car byte `+$1B`. The IDs listed above contain lookup value `1`; this is now confirmed as the female-driver presentation flag. In race presentation it selects the female `$08` PIT-board sequence by adding 8 to the colour-family base. Full live-field details are on [[Race, Car and Pit Runtime Structures]].
 
 ## `$38` racing-car graphics
 
-Resource `$38` is the actual racing-car bank.
+Resource `$38` is the actual racing-car graphics bank.
 
 Established data facts:
 
 ```text
 resource decompressed size   $32A8 = 12,968 bytes
-frame descriptors            main image +$2D30
+frame descriptors            decrunched main +$2D30
 frame descriptor size        4 bytes
 frames                       336 drawable + zero sentinel
 ```
@@ -161,21 +172,33 @@ frames                       336 drawable + zero sentinel
 Descriptor layout:
 
 ```text
-+0.b  width        (1..16 in the current bank)
++0.b  width        ; 1..16 in the current bank
 +1.b  height
 +2.b  signed X origin
 +3.b  signed Y origin
 ```
 
-Every frame is a compact two-plane object no wider than 16 pixels. The resource carries no per-frame BOB header: descriptor `height` determines the data consumed.
+Unlike the generic BOB banks, `$38` does not contain a 12-byte header per frame. Each car is a compact two-plane object no wider than one 16-bit word:
 
 ```text
-bytes per row   4      ; 2 bytes × 2 planes
+bytes per row   4          ; 2 bytes × 2 planes
 frame bytes     height * 4
-transparent     source colour 0
+source 0        transparent
+source 1..3     three visible shades
 ```
 
-Walking all 336 descriptors and consuming `height * 4` bytes per frame reaches **exactly `$32A8`**, then the main-image descriptor table contains the zero sentinel.
+Walking all 336 descriptors and consuming `height * 4` bytes per frame reaches **exactly `$32A8`**. The next descriptor is the zero sentinel.
+
+A minimal decoder is therefore:
+
+```text
+dataOffset = 0
+for descriptor in 0..335:
+    width, height, xOrigin, yOrigin = main[$2D30 + descriptor*4]
+    decode height rows of two 16-bit planes from resource[$38 + dataOffset]
+    dataOffset += height * 4
+assert dataOffset == $32A8
+```
 
 ### Perspective blocks and normal driving rotations
 
@@ -187,7 +210,7 @@ middle    frames 112..223
 near      frames 224..335
 ```
 
-The normal driving rotation bands are:
+The normal driving bands are:
 
 ```text
 far       40..71
@@ -195,9 +218,9 @@ middle   152..183
 near     264..295
 ```
 
-Each is exactly 32 rotations.
+Each contains exactly 32 rotations. The contact sheet below shows actual decoded `$38` frames in the verified race palette; every fourth rotation is shown from each normal band, followed by the four established colour selections.
 
-![Resource $38 frame range map](images/car38_frame_map.png)
+![Actual decoded racing-car frames from resource $38](images/cars_38_normal_examples.png)
 
 Retail rotation selection is:
 
@@ -205,9 +228,7 @@ Retail rotation selection is:
 rotation = ((heading + 4) & $FF) >> 3
 ```
 
-This yields 32 steps around the byte-angle circle.
-
-Perspective is chosen from projected screen Y:
+Perspective is selected from projected screen Y:
 
 ```text
 screen Y < $38   -> far
@@ -215,11 +236,11 @@ screen Y < $7E   -> middle
 otherwise        -> near
 ```
 
-The remaining 80 frames in each 112-frame perspective block are real `$38` data but their precise gameplay identities are not yet classified; that classification is kept only on [[Further Investigation]].
+The other 80 frames in each 112-frame perspective block are real `$38` data but their precise gameplay grouping is not yet classified; that is retained only on [[Further Investigation]].
 
-### Player/car colour selection
+### Car colour selection
 
-Car colour is selected separately from the 32-way rotation/perspective frame:
+Colour is independent of the 32-way rotation/perspective frame:
 
 ```text
 0  red
@@ -228,24 +249,20 @@ Car colour is selected separately from the 32-way rotation/perspective frame:
 3  blue
 ```
 
-The compact two-plane car provides source values 0..3, with 0 transparent and 1..3 mapped into the relevant three visible shades of the selected race-palette family.
-
-For editor preview purposes the established race-palette family bases are:
+The two-plane sprite supplies source values `0..3`; 0 is transparent and `1..3` are mapped to the selected three visible shades. The corresponding race-palette family bases are:
 
 ```text
 red         28
-white/grey   4
+grey/white   4
 yellow      20
 blue        12
 ```
 
-Normal route-driving previews should therefore select `$38` perspective/rotation from projected position/heading and apply the player colour separately. **Recovery `+3` direction bytes are not the normal driving-direction source.**
+Normal racing direction comes from the car/route heading used by the vehicle renderer. The separate recovery-direction grid is not the normal `$38` rotation source.
 
 ## `$05` pit-crew bank
 
-`$05` contains **304 frames**: four 76-frame colour families.
-
-Colour-family order:
+`$05` contains **304 frames**, arranged as four 76-frame colour families:
 
 ```text
 Red          0..75
@@ -263,7 +280,9 @@ Inside each family:
 +70..+75  crew/jack man struck by car travelling right -> left
 ```
 
-![Pit graphics frame family map](images/pit_graphics_frame_map.png)
+The following sheet uses the actual decoded frames. It shows sample normal-animation frames, both complete six-frame accident sequences and the four colour-family equivalents.
+
+![Actual decoded pit-crew frames from resource $05](images/pit_crew_05_sequences.png)
 
 User visual confirmation established:
 
@@ -274,13 +293,19 @@ User visual confirmation established:
 75      final chalk-outline image for that direction
 ```
 
-The equivalent chalk endpoints repeat at `145/151`, `221/227` and `297/303` for the other colour families.
+Equivalent chalk endpoints repeat at `145/151`, `221/227` and `297/303` for the other colour families.
 
-The two six-frame accident sequences are separate from ordinary 32-frame pit animation and should not be treated as extra normal animation frames.
+The normal retail selector is:
+
+```text
+frame = colour * 76 + (pit+$14) * 32 + animationPhase
+```
+
+The two six-frame accident sequences use a separate path and are not ordinary extensions of the 32-frame pit animation.
 
 ## `$08` PIT-board attendants
 
-`$08` contains **64 frames**: four 16-frame colour families in the same colour order as `$05`.
+`$08` contains **64 frames**, arranged as four 16-frame colour families in the same colour order as `$05`:
 
 ```text
 Red          0..15
@@ -289,64 +314,60 @@ Yellow      32..47
 Blue        48..63
 ```
 
-Inside each family:
+Within each family:
 
 ```text
 +0..+7   male PIT-board attendant
 +8..+15  female PIT-board attendant
 ```
 
-User visual confirmation established the male/female artwork split. Runtime selection of `+8` is controlled by driver/car state rather than a circuit/pit parameter; see [[Race, Car and Pit Runtime Structures]].
+The complete red-family male/female sequences and equivalent colour-family starts are shown below from the actual decoded bank.
 
-## Circuit Backdrop palette and extracted editor brushes
+![Actual decoded PIT-board attendant frames from resource $08](images/pit_board_08_male_female.png)
 
-The 320×256 circuit Backdrop uses the verified 32-colour indexed race palette shown above.
-
-Current extracted fixed HUD artwork is stored as external IHBR files rather than embedded JavaScript:
-
-- `HUD_Red.ihbrush`
-- `HUD_White.ihbrush`
-- `HUD_Blue.ihbrush`
-
-Retail Backdrop top-left positions:
-
-| Brush | X | Y |
-| --- | ---: | ---: |
-| Red | 8 | 212 |
-| White | 112 | 212 |
-| Blue | 216 | 212 |
-
-The source brushes are 97×28 pixels. Editor transparency metadata must not be confused with a claim about the game's own transparency rules.
-
-The red arrow artwork is circuit-direction-specific; the supplied extracted red artwork is retained as-is rather than automatically mirrored by fixed-placement metadata.
-
-## Lap Tower
-
-`LapTower.ihbrush` is an external IHBR catalogue file.
-
-The current editor metadata associates it with a Foreground effect. Runtime/editor testing established the required Foreground polarity for the Lap Tower placement as value **0**, not 1.
-
-## Foreground, Surface and occlusion
-
-Foreground is a one-bit 320×256 mask associated with the circuit Backdrop. Surface is a separate 160×112 classification grid.
-
-Current Surface classes:
+Runtime selection is:
 
 ```text
-0  Normal
-1  Edge
-2  Slowdown A
-3  Slowdown B
+familyBase = carColour * 16
+frame      = familyBase + (driver+$1B ? 8 : 0) + animationPhase
 ```
 
-Foreground and Surface should not be inferred generically from Backdrop colour during normal brush placement. A brush definition may explicitly declare Foreground/Surface behaviour.
+`driver+$1B = 1` is now confirmed to correspond to the female-driver table documented above. It is a driver presentation property, not a circuit or pit-location parameter.
 
-Auto Foreground is a separate circuit-analysis aid. It uses track-colour areas plus waypoint geometry and is not a generic colour-to-mask rule.
+## `$0F` flag man / starting-gun bank
 
-## Maps and MiniMap
+`$0F` is a **36-frame** generic four-plane BOB bank. The complete decoded bank is shown below with its original zero-based frame numbers.
 
-Regional championship maps and the small circuit MiniMap are presentation assets separate from the full 320×256 Backdrop.
+![Actual decoded flag-man / starting-gun frames from resource $0F](images/flag_man_0f_frames.png)
 
-The custom runtime replaces the selected circuit's MiniMap and name rather than displaying the retail host presentation.
+The frame sequence visibly contains the flag-man/start presentation and the smaller later states used by the same race-presentation object. The complete bank is retained here as visual evidence rather than reducing it to a guessed textual animation description.
 
-Editor MiniMap drawing shares generic brush primitives with Backdrop but uses its own presentation palette and resource encoding.
+## Other identified race-object banks
+
+The following identities are already useful enough to retain even though not every internal animation phase has been named:
+
+| ID | Frames | Established interpretation |
+| --- | ---: | --- |
+| `$06` | 64 | car damage/debris effects |
+| `$07` | 11 | damaged-car smoke plume |
+| `$0A` | 33 | high-damage car-on-fire overlay |
+| `$0B` | 26 | out-of-fuel overlay |
+| `$0D` | 17 | speedometer |
+| `$0E` | 6 | speedometer / pit-status overlay |
+
+Resources `$09` and `$0C` remain intentionally unnamed until their consumers or in-game identity are proved. They are listed only on [[Further Investigation]] rather than being given speculative labels here.
+
+## Settled findings that should not be re-researched
+
+Unless new runtime/source evidence directly contradicts them, treat the following as established:
+
+```text
+$38      actual racing-car bank
+$10/$11  driver/face banks, not cars
+$05      four 76-frame pit-crew families with two 6-frame accident sequences
+$08      four 16-frame PIT-board families: +0..7 male, +8..15 female
+$0F      flag man / starting-gun bank
++$1B     female-driver presentation flag used by $08 selection
+```
+
+Future work should start from these mappings rather than repeating resource-location, palette or frame-family identification.
