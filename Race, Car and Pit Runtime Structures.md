@@ -26,7 +26,30 @@ end/sentinel   $5E98
 active pointer A6+$3DD6
 ```
 
-The custom playlist/runtime work deliberately follows this native progression.
+These addresses describe the native retail championship table. The custom WHDLoad championship runtime deliberately does **not** depend on having one permanent `$82` record per event; it uses the native table as source data and supplies its own active record, described below and on [[WHDLoad Runtime Overrides and Custom Track Loading]].
+
+### Native championship traversal and termination
+
+The original game treats `A6+$3DD6` as the active race-record pointer. The normal championship initialisation path around `$631C` writes `$5902` there. The event-advance path at `$6508` is structurally:
+
+```asm
+MOVEA.L  $3DD6(A6),A0
+TST.W    (A0)
+BMI      done
+ADDI.L   #$82,$3DD6(A6)
+done:
+RTS
+```
+
+The eleven retail `$82` records occupy `$5902..$5E97`, so advancing once beyond the eleventh record lands exactly on `$5E98`. The first word at `$5E98` is negative (`$FFFF...`), making it the native end-of-championship sentinel. A neighbouring native routine can also force the same state directly with:
+
+```asm
+MOVE.L   #$5E98,$3DD6(A6)
+```
+
+A separate championship-state predicate likewise tests the sign of the first word addressed by the active pointer. The important consequence is that the retail eleven-race limit comes from the physical table ending at `$5E98`; it is **not** a comparison against the displayed race number.
+
+`race+$2A.w` is therefore presentation/event identity only. No proved gameplay path compares it with `11` to decide that the championship is finished.
 
 ### Complete mapped race-record layout
 
@@ -148,6 +171,48 @@ Other HUD elements use the same race-local base with their own fixed offsets.
 ```
 
 This is event identity rather than physical-circuit identity: event 11 reuses Indianapolis track data but still stores `11` at `race+$2A`.
+
+The proved Gasoline Alley consumer is around `$75BC`:
+
+```asm
+$75BC  MOVEA.L  $3DD6(A6),A0
+$75C0  MOVE.W   $2A(A0),D0    ; displayed race/event number
+        ...
+$75CA  MOVEA.L  $3DD6(A6),A0
+$75CE  MOVE.W   $28(A0),D0    ; displayed lap total
+```
+
+This feeds the presentation text equivalent to `Race << , << Laps`. No second consumer has been found which treats `race+$2A` as a championship-length or termination field.
+
+The custom WHDLoad championship runtime preserves this distinction. The ten unique retail physical circuits are kept as unchanged source records; each playlist event is copied into the reusable active record at `$95600`, then the runtime writes:
+
+```text
+active race+$2A = playlist event index + 1
+```
+
+A later playlist event can therefore reuse Illinois (or an Illinois-hosted custom circuit) while still displaying its actual championship position. `race+$2A` is not the championship-end condition; completion is controlled by the playlist count and the native `$5E98` sentinel. See [[WHDLoad Runtime Overrides and Custom Track Loading]].
+
+### Championship statistics outside the race record
+
+Championship scoring/statistics also use player-local fields rather than `race+$2A`:
+
+```text
+player+$42.w  average MPH for the race just completed
+player+$44.w  running sum of per-race average MPH values
+player+$46.w  championship points
+```
+
+After each race the game adds `player+$42` into `player+$44`. The retail final-results path at `$8EC4..$8ECD` then calculates the displayed championship average from that accumulated sum. Its retail arithmetic is equivalent to:
+
+```asm
+MOVEQ    #0,D0
+MOVE.W   $44(A0),D0
+DIVU.W   #11,D0
+```
+
+The fixed divisor is a second, independent eleven-race assumption in the original game. It does not control championship progression; it only calculates the final **average MPH** statistic. The associated retail explanatory text says `over all 11 tracks`.
+
+A variable-length custom championship must therefore solve two separate problems: decide when to hand the game the `$5E98` end sentinel, and replace this fixed final-statistic divisor with the actual playlist event count. The WHDLoad implementation does both; see [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
 ### Physical track-resource pointers
 
@@ -569,7 +634,7 @@ The graphical descriptor/data format is documented in detail on [[Race Presentat
 
 The native descriptor layout is documented in [Route descriptor sub-structure](#route-descriptor-sub-structure) above.
 
-For active custom routes, test 34 repoints the three descriptors to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated.
+For an active packaged route set, the custom runtime repoints the three descriptors in the disposable `$95600` race record to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated. This applies to `circuit_10+` and can also be used by optional packaged route overrides for built-in circuits without modifying the retail source route data.
 
 The selected retail structural template's descriptor-final `+$0A` words remain inherited.
 
@@ -594,14 +659,13 @@ link     NOT.W
 
 This superseded the earlier experimental NEG/ADD-13 hypothesis.
 
-## Current limits
-
-Current runtime contract:
+## Custom championship runtime limits
 
 ```text
-championship events  11
+championship events   1..99
 circuit IDs           0..99
 custom race length    1..20 laps
+active race record    $95600..$95681, reused every event
 ```
 
-The playlist file contains a count word, but current runtime support remains fixed at 11 events.
+Retail mode remains the original eleven-event game. Custom playlist mode uses the IHPL count and rebuilds one active `$82` record from a pristine retail source/template for every event. This full-record copy deliberately carries fields such as the AI upgrade weights, route polarity and other race-local values forward before any package or future playlist override is applied.

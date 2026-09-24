@@ -6,15 +6,15 @@ Its primary purpose is to preserve **settled data mappings, runtime behaviour, b
 
 **Authority:** current GitHub `master`, current pushed wiki, checked-in tests and the latest explicit runtime-tested handover. Live Amiga/FS-UAE behaviour is the acceptance result where a static assumption disagrees with runtime evidence.
 
-## Current state — 23 September 2026
+## Current state — 24 September 2026
 
-Current checked-in WHDLoad development line: **1.3 test 34**.
+Current checked-in WHDLoad development line remains **1.3 test 34**. The current handoff contains the **1.3 test 35** source candidate for compilation/runtime testing; it is not yet pushed.
 
 Current pushed editor line includes the **v0.102 retail graphics inspector**. Its original `$10/$11` “car” labels are superseded by the graphics research on [[Race Presentation and Graphics Resources]]: `$10/$11` are driver/face presentation banks and the actual racing-car bank is resource `$38`.
 
-The current complete custom race-length contract remains **1–20 laps**. The championship runtime remains **11 events** and circuit IDs remain **0–99**.
+The custom runtime keeps the established **1–20 lap** race contract, supports IHPL championships of **1–99 events**, and retains circuit IDs **0–99**. Retail mode remains the original eleven-event game.
 
-The current custom-runtime architecture uses one reusable active arena above the original `$80000` game footprint, with mandatory custom circuit assets loaded into fixed high-memory slots. See [[WHDLoad Runtime Overrides and Custom Track Loading]].
+The custom architecture treats the ten retail physical circuits as immutable source data, builds one reusable active `$82` race record at `$95600` for every playlist event, and continues to load custom circuit assets on demand into the existing fixed high-memory arena. See [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
 
 ## Historical runtime proof retained — test 22
@@ -64,8 +64,8 @@ Do not restart the following work unless current code/data or a new runtime obse
 - Disk.1/resource-directory/File Imploder mapping and decompression;
 - stock track resource-group discovery and event selector/Indianapolis reuse;
 - six-byte complemented waypoint encoding and explicit relative links;
-- test-34 custom high-memory resource/route/pit architecture;
-- playlist v1/v2 remapping and the current 11-event runtime contract;
+- custom high-memory resource/route/pit architecture with a reusable active `$82` race record;
+- playlist v1/v2 binary layout and count-driven `1..99` championship contract;
 - current-lap `1..19,F` / 20-lap gameplay contract;
 - race graphics resource `$38` as the racing-car bank;
 - `$10/$11` as 44-entry driver/face banks;

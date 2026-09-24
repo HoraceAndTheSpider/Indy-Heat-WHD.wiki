@@ -1,6 +1,6 @@
 # Track Data and Runtime Setup
 
-Updated: 23 September 2026
+Updated: 24 September 2026
 
 This page is the quick reference for physical circuit templates and the main per-track resources/race setup data. Loader details are on [[Disk Image, Loader and Runtime Resource Map]]; routes and race structures have their own dedicated pages.
 
@@ -21,15 +21,17 @@ This page is the quick reference for physical circuit templates and the main per
 
 Event 11 reuses Indianapolis.
 
-Native championship records:
+Retail championship records:
 
 ```text
-first race record  A6+$5902
+first race record  $5902
 record advance     +$82
 end/sentinel       $5E98
 active pointer     A6+$3DD6
-current count      11
+retail count       11
 ```
+
+In custom playlist mode these ten unique physical circuits are treated as immutable source templates. The runtime copies the complete selected `$82` record into the reusable active record at `$95600`; `A6+$3DD6` points there for every active event. Custom `circuit_10..99` packages use the same source-template step, then replace/repoint their active assets in the high-Chip arena. The retail records remain available for later reuse in the same playlist. See [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
 ## Track resources
 
@@ -150,4 +152,4 @@ Do not advertise 21–99 as gameplay-supported merely because the total-lap comp
 
 ## Custom circuit staging
 
-Current `1.3 test 34` custom circuits reuse fixed high-memory slots for the active Backdrop, Foreground, Surface, Recovery, preview, routes and race data. The complete map is on [[WHDLoad Runtime Overrides and Custom Track Loading]].
+The custom runtime retains fixed high-memory Backdrop, Foreground, Surface, Recovery, preview, route and pit slots and uses a reusable active `$82` race record at `$95600`. Built-in circuits can point from that active record to their original resident assets; custom circuits replace/repoint the active assets on demand. The complete map is on [[WHDLoad Runtime Overrides and Custom Track Loading]].

@@ -173,11 +173,11 @@ indyheat_res4D_background.bin
 The final user-facing convention should be track-centric (`track01_background.bin`, etc.); resource IDs should remain an implementation detail.
 
 
-## Current test-34 custom-resource architecture
+## Current custom-resource architecture
 
 The v1.2 deferred replacement above was superseded after allocator corruption was isolated to custom writes into retail-owned destinations.
 
-Current `1.3 test 34` loads active `circuit_10+` graphical resources directly into fixed high-memory slots:
+The current architecture retains the proved direct high-memory loading for active `circuit_10+` graphical resources:
 
 ```text
 $80000  background
@@ -186,7 +186,7 @@ $90000  surface
 $92000  recovery
 ```
 
-Four private resource-directory entries at `$95500` point at those payloads. Only the active race record is repointed; the global retail resource directory is left unchanged. Known retail allocator/load/free call sites are bypassed only while those private entries refer to the dedicated custom range.
+Four private resource-directory entries at `$95500` point at those payloads. The reusable active `$82` race record now lives at `$95600`; only that disposable record is repointed. The global retail resource directory and the ten built-in source race records remain unchanged. Known retail allocator/load/free call sites are bypassed only while the private entries refer to the dedicated custom range.
 
 This is the current answer to deterministic +0/+1/+2/+3 replacement. Do **not** restart the old “how do we replace foreground/surface/recovery?” investigation from the v1.2 state.
 
@@ -203,9 +203,9 @@ That page documents:
 - `patch_boot` compact setup application;
 - patched sector loader behaviour;
 - the historical post-decrunch `$C800` background proof and the current fixed high-memory replacement;
-- the exact native event pointer/advance/sentinel code;
+- the exact native event pointer/advance/sentinel code and the count-driven custom replacement;
 - playlist/custom-package insertion;
-- the reusable test-34 active custom-circuit arena.
+- the reusable high-memory asset arena and `$95600` active race record.
 
 This page retains only the disk/resource-loader facts needed to understand those patches.
 
