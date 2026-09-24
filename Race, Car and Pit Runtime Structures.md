@@ -1,12 +1,14 @@
 # Race, Car and Pit Runtime Structures
 
-Updated: 23 September 2026
+Updated: 24 September 2026
 
 This page records established race, grid-car, driver and pit runtime structures.
 
 See also:
 
 - [[Waypoint, AI and Car Behaviour]]
+- [[Track Data and Runtime Setup]]
+- [[Disk Image, Loader and Runtime Resource Map]]
 - [[Race Presentation and Graphics Resources]]
 - [[WHDLoad Runtime Overrides and Custom Track Loading]]
 - [[Further Investigation]]
@@ -26,30 +28,294 @@ active pointer A6+$3DD6
 
 The custom playlist/runtime work deliberately follows this native progression.
 
-### Established mapped race fields
+### Complete mapped race-record layout
 
-The full `$82` record contains additional fields. Fields now proved relevant to race setup, pits, presentation and custom-track behaviour include:
+Every byte in the native `$82` race record can now be assigned to a recognised field or sub-structure. Some fields still need a more precise semantic name, but there are no longer any wholly unmapped byte ranges in the record.
 
 ```text
+race+$00.l  Route A runtime start pointer
+race+$04.l  Route A runtime end / boundary-record pointer
+race+$08.w  Route A ordinary record count
+race+$0A.w  Route A extra descriptor word; retail records currently all $0000
+
+race+$0C.l  Route B runtime start pointer
+race+$10.l  Route B runtime end / boundary-record pointer
+race+$14.w  Route B ordinary record count
+race+$16.w  Route B extra descriptor word; retail records currently all $0000
+
+race+$18.l  Route C runtime start pointer
+race+$1C.l  Route C runtime end / boundary-record pointer
+race+$20.w  Route C ordinary record count
+race+$22.w  Route C extra descriptor word; retail records currently all $0000
+
+race+$24.w  lap/timer HUD base X
+race+$26.w  lap/timer HUD base Y
 race+$28.w  lap total
+race+$2A.w  one-based championship event/race number
+
 race+$2C.w  pit-pickup screen-X centre
 race+$2E.w  pit-pickup screen-Y top
 race+$30.w  pit-pickup horizontal half-width/tolerance
-race+$32.l  pointer to four pit records ($58 bytes total)
-race+$36.l  pointer to +2 field of first track resource-directory entry
-race+$3A.l  pointer to second track resource entry
-race+$3E.l  pointer to third track resource entry
-race+$42.l  pointer to fourth track resource entry
+race+$32.l  pointer to four $16-byte pit records ($58 bytes total)
+
+race+$36.l  pointer to Backdrop/background resource-directory entry +2.w
+race+$3A.l  pointer to Foreground/occlusion resource-directory entry +2.w
+race+$3E.l  pointer to Surface map resource-directory entry +2.w
+race+$42.l  pointer to Recovery heading-map resource-directory entry +2.w
+
+race+$46.l  pointer to 12-byte miniature circuit-preview descriptor
+race+$4A.w  regional-map marker X
+race+$4C.w  regional-map marker Y
+race+$4E.w  regional-map marker frame, retail range 0..3
+
+race+$50.w  AI upgrade-choice weight 0
+race+$52.w  AI upgrade-choice weight 1
+race+$54.w  AI upgrade-choice weight 2
+race+$56.w  AI upgrade-choice weight 3
+race+$58.w  AI upgrade-choice weight 4
+race+$5A.w  AI upgrade-choice weight 5
+
 race+$5C.w  flag screen X
 race+$5E.w  flag screen Y
 race+$60.w  pit approach/guide Y used with selected pit service X
-race+$62.l  start/grid origin X (signed 16.16)
-race+$66.l  start/grid origin Y (signed 16.16)
+
+race+$62.l  start/grid origin X, signed 16.16
+race+$66.l  start/grid origin Y, signed 16.16
 race+$6A.w  Grid X direction; $0000 = +X, $8000/negative = -X
-race+$70..+$81  Gasoline Alley display-name field ($12 bytes)
+race+$6C.l  Route A/B Y-sign polarity selector; retail $00000000 or $FFFFFFFF
+
+race+$70..+$81  Gasoline Alley display-name field, $12 bytes
 ```
 
-The current `$68` `race_setup.bin` is therefore a **legacy compact subset**, not the complete race-logic setup:
+The remaining semantic refinements are intentionally narrow:
+
+- the exact purpose of each route descriptor's final `+$0A.w` is not yet proved; all three words are `$0000` in every retail race record examined;
+- the six `+$50..+$5A` words are proved AI upgrade-choice weights, but the exact index-to-upgrade-name order still needs one direct source association;
+- `race+$60` is proved in the pit-approach path but retains a cautious name until all consumers are classified.
+
+These unresolved naming/order questions are tracked only on [[Further Investigation]].
+
+### Route descriptor sub-structure
+
+The first `$24` bytes are three consecutive `$0C`-byte route descriptors, not an unknown prefix.
+
+Route A:
+
+```text
+race+$00.l  runtime start pointer
+race+$04.l  runtime end pointer; points at the explicit boundary record
+race+$08.w  ordinary six-byte record count
+race+$0A.w  extra descriptor word
+```
+
+Route B:
+
+```text
+race+$0C.l  runtime start pointer
+race+$10.l  runtime end pointer; points at the explicit boundary record
+race+$14.w  ordinary six-byte record count
+race+$16.w  extra descriptor word
+```
+
+Route C:
+
+```text
+race+$18.l  runtime start pointer
+race+$1C.l  runtime end pointer; points at the explicit boundary record
+race+$20.w  ordinary six-byte record count
+race+$22.w  extra descriptor word
+```
+
+The ordinary route records are the established complemented six-byte waypoint records. The descriptor end identifies the explicit boundary record, which can alias the next retail descriptor's start. Full waypoint format, boundary handling, link topology and the warning against treating A/B/C as three simple standalone lanes are on [[Waypoint, AI and Car Behaviour]].
+
+The final descriptor word is structurally real even though its retail value is currently always zero. Test-34 custom routes preserve/inherit the selected structural template's three descriptor-final words rather than inventing new values.
+
+### HUD placement and championship event number
+
+`race+$24/+26` are screen-space presentation coordinates used as the base for the lap/timer HUD. They are not gameplay track coordinates. One proved total-lap placement path uses:
+
+```text
+total-lap X = race+$24 - 4
+total-lap Y = race+$26 + 43
+```
+
+Other HUD elements use the same race-local base with their own fixed offsets.
+
+`race+$2A.w` is the one-based championship event/race number. Across the eleven retail records it contains exactly:
+
+```text
+1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+```
+
+This is event identity rather than physical-circuit identity: event 11 reuses Indianapolis track data but still stores `11` at `race+$2A`.
+
+### Physical track-resource pointers
+
+The four longs at `race+$36/+3A/+3E/+42` do not point directly at bitmap/map payload bytes. Each points to the `+2.w` field inside the appropriate resource-directory entry. The four entries are the selected circuit's consecutive physical track assets:
+
+```text
+race+$36.l  base+0  Backdrop/background graphic
+                     320×256, 5 planes
+
+race+$3A.l  base+1  Foreground/occlusion bitmap
+                     320×256, 1bpp
+
+race+$3E.l  base+2  Surface class map
+                     $1180 packed 2bpp = 160×112 logical cells
+
+race+$42.l  base+3  Recovery/collision-heading map
+                     $0460 = 40×28 one-byte heading cells
+```
+
+The resource formats and gameplay scales are documented under [Track resources](Track-Data-and-Runtime-Setup#track-resources), while the resource-directory `+2.w` pointer convention and loader semantics are documented on [[Disk Image, Loader and Runtime Resource Map]].
+
+The retail race records resolve to:
+
+| Circuit / event | `+$36` Backdrop | `+$3A` Foreground | `+$3E` Surface | `+$42` Recovery |
+|---|---:|---:|---:|---:|
+| Illinois | `$39` | `$3A` | `$3B` | `$3C` |
+| Indianapolis, event 2 | `$4D` | `$4E` | `$4F` | `$50` |
+| New Jersey | `$3D` | `$3E` | `$3F` | `$40` |
+| West Canada | `$41` | `$42` | `$43` | `$44` |
+| South California | `$45` | `$46` | `$47` | `$48` |
+| East Canada | `$49` | `$4A` | `$4B` | `$4C` |
+| Michigan | `$5A` | `$5B` | `$5C` | `$5D` |
+| Colorado | `$5E` | `$5F` | `$60` | `$61` |
+| North California | `$62` | `$63` | `$64` | `$65` |
+| Kentucky | `$66` | `$67` | `$68` | `$69` |
+| Indianapolis, event 11 | `$4D` | `$4E` | `$4F` | `$50` |
+
+### Miniature circuit preview and regional-map marker
+
+`race+$46.l` points to a twelve-byte descriptor for the small circuit preview used by the game's presentation path. The descriptor itself has the retail form:
+
+```text
+preview+$00.l  $00000000 in all checked retail descriptors; exact purpose unresolved
+preview+$04.w  $0001 in all checked retail descriptors; exact purpose unresolved
+preview+$06.l  pointer to +2.w of the preview resource-directory entry
+preview+$0A.w  $0000 in all checked retail descriptors; exact purpose unresolved
+```
+
+The referenced preview resources are `$0A02` bytes and contain the established 78×51, five-plane miniature circuit image used by the custom `preview.bin` path. Runtime custom-preview replacement is documented under [MiniMap](WHDLoad-Runtime-Overrides-and-Custom-Track-Loading#minimap).
+
+Retail descriptor/resource mapping:
+
+| Circuit | `race+$46` descriptor | Preview resource |
+|---|---:|---:|
+| Illinois | `$43A8` | `$1B` |
+| Indianapolis | `$4414` | `$22` |
+| New Jersey | `$43D8` | `$1D` |
+| West Canada | `$43B4` | `$18` |
+| South California | `$43C0` | `$19` |
+| East Canada | `$43E4` | `$1E` |
+| Michigan | `$43CC` | `$1A` |
+| Colorado | `$4408` | `$21` |
+| North California | `$43FC` | `$20` |
+| Kentucky | `$43F0` | `$1F` |
+
+Event 11 reuses the Indianapolis descriptor/resource.
+
+The following three race fields are a separate regional/geographical-map presentation group:
+
+```text
+race+$4A.w  regional-map marker X
+race+$4C.w  regional-map marker Y
+race+$4E.w  marker frame 0..3
+```
+
+They place/select the circuit marker over the regional map rather than positioning an object on the race circuit. The regional-map graphic itself is the established resource `$16` path; map IDs and custom replacement are documented under [Regional maps](Track-Data-and-Runtime-Setup#regional-maps).
+
+### AI upgrade-choice weighting table
+
+`race+$50..+$5A` is one six-word table, not six unrelated values:
+
+```text
+race+$50.w  upgrade-choice weight 0
+race+$52.w  upgrade-choice weight 1
+race+$54.w  upgrade-choice weight 2
+race+$56.w  upgrade-choice weight 3
+race+$58.w  upgrade-choice weight 4
+race+$5A.w  upgrade-choice weight 5
+```
+
+The selection routine pairs those six words with six `$16`-byte-spaced upgrade-state records:
+
+```text
+candidate 0  state record +$74
+candidate 1  state record +$8A
+candidate 2  state record +$A0
+candidate 3  state record +$B6
+candidate 4  state record +$CC
+candidate 5  state record +$E2
+```
+
+The game computes the candidate preference approximately as:
+
+```text
+level = currentValue / perPurchaseIncrement
+score = raceWeight * (11 - level)
+```
+
+and compares candidates after a separate eligibility/helper check. The important settled behaviour is therefore that these are **AI upgrade-selection weights/priorities**, not shop prices. As the AI car has more of a category, that category's effective preference falls.
+
+The executable's own Gasoline Alley help text names exactly six upgrade families:
+
+```text
+Turbos
+Brakes
+Tyres
+Crew
+MPG
+Engine
+```
+
+The six-record relationship is proved, but the exact `weight 0..5 -> name` ordering is not yet source-proven and remains on [[Further Investigation]]. Do not silently label the six offsets with an assumed shop-screen order.
+
+Retail values:
+
+| Circuit | `+$50` | `+$52` | `+$54` | `+$56` | `+$58` | `+$5A` |
+|---|---:|---:|---:|---:|---:|---:|
+| Illinois | 100 | 60 | 78 | 80 | 90 | 150 |
+| Indianapolis | 70 | 50 | 68 | 40 | 80 | 150 |
+| New Jersey | 100 | 60 | 78 | 80 | 90 | 150 |
+| West Canada | 80 | 50 | 75 | 40 | 60 | 150 |
+| South California | 80 | 50 | 68 | 40 | 70 | 150 |
+| East Canada | 70 | 50 | 65 | 40 | 80 | 150 |
+| Michigan | 80 | 50 | 68 | 40 | 70 | 150 |
+| Colorado | 0 | 100 | 110 | 80 | 120 | 150 |
+| North California | 0 | 100 | 110 | 80 | 120 | 150 |
+| Kentucky | 70 | 50 | 65 | 40 | 80 | 150 |
+
+Event 11 reuses the Indianapolis values.
+
+### Route A/B Y-sign polarity selector
+
+`race+$6C.l` is one 32-bit field, not two independent unknown words. Retail values are only:
+
+```text
+$00000000
+$FFFFFFFF
+```
+
+During car setup the game loads the Route-A and Route-B descriptors, reads the car's signed 16.16 world-Y at `car+$6C.l`, and effectively performs:
+
+```text
+A0 = &race Route A descriptor
+A1 = &race Route B descriptor
+
+if ((carWorldY XOR race+$6C.l) is negative):
+    swap(A0, A1)
+```
+
+So `race+$6C.l` is a **Route A/B Y-sign polarity selector**: it controls which of the A/B route descriptors is selected first for cars on opposite sides of the race's Y-sign reference. This field must not be interpreted as another coordinate or as part of the display name.
+
+Current retail values are `$FFFFFFFF` for Illinois, Indianapolis and Michigan, and `$00000000` for the other physical circuits. Event 11 again reuses Indianapolis.
+
+The wider A/B/C topology and the fact that route letters are not equivalent to simple main/alternate/pit lanes are documented on [[Waypoint, AI and Car Behaviour]].
+
+### Current compact custom `race_setup.bin`
+
+The current `$68` `race_setup.bin` is therefore a **legacy compact subset**, not the complete native race record:
 
 ```text
 +00..+01  race+$28.w laps
@@ -58,7 +324,11 @@ The current `$68` `race_setup.bin` is therefore a **legacy compact subset**, not
 +10..+67  four raw $16-byte pit records
 ```
 
-It does **not** currently serialise `race+$2C/+2E/+30/+60`. The current WHDLoad `apply_circuit_setup` path likewise copies only the fields present in that `$68` layout. A custom circuit can therefore inherit these pit-control values from its selected retail structural template even when the visible pitlane and pit records have been moved.
+It does **not** currently serialise the route descriptors, HUD/presentation data, event number, `race+$2C/+2E/+30/+60`, the four physical track-resource links, the preview/marker data, the six AI upgrade weights or `race+$6C`.
+
+Most of those omissions are intentional because other custom-package components own the equivalent authored data: routes are carried separately by `waypoints.bin`, the four physical track assets are separate resource files, the miniature is `preview.bin`, and regional-map/HUD presentation uses its own presentation sidecar. The current functional gap identified by the pit investigation is specifically that `race+$2C/+2E/+30/+60` are still inherited from the structural retail template.
+
+Some fields also correctly remain supplied by the selected retail structural template. The pit-control gap is important because custom tracks can inherit a retail pit-pickup region that no longer matches the authored road/pit layout. See [Pit-pickup region](#pit-pickup-region) below and [[WHDLoad Runtime Overrides and Custom Track Loading]] for the current custom-memory architecture.
 
 ## Grid/start placement
 
@@ -295,13 +565,13 @@ Colour order:
 
 The graphical descriptor/data format is documented in detail on [[Race Presentation and Graphics Resources]].
 
-## Route descriptors
+## Custom route descriptor handling
 
-Each race contains three route descriptors.
+The native descriptor layout is documented in [Route descriptor sub-structure](#route-descriptor-sub-structure) above.
 
-For active custom routes, test 34 repoints the descriptors to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated.
+For active custom routes, test 34 repoints the three descriptors to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated.
 
-The selected retail structural template's descriptor `+$0A` words remain inherited.
+The selected retail structural template's descriptor-final `+$0A` words remain inherited.
 
 Custom routes retain each authored route's independent point 0 and explicit boundary record; they do not require the retail shared-boundary byte alias between A/B or B/C.
 

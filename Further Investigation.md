@@ -1,6 +1,6 @@
 # Further Investigation
 
-Updated: 23 September 2026
+Updated: 24 September 2026
 
 This is the **single wiki page for unresolved work**. Settled findings must be moved to the relevant subject/data page and removed from here. Do not create additional “research backlog”, “unknowns”, “future investigation” or equivalent wiki pages.
 
@@ -15,6 +15,16 @@ The major graphics locations and normal selectors are now settled on [[Race Pres
 
 Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame-family ranges, the settled `pit+$14` Pit Side selector, or the confirmed female-driver `+$1B` lookup.
 
+
+
+## Race-record semantic refinements
+
+The full `$82` race record is now structurally mapped on [[Race, Car and Pit Runtime Structures]]; there are no wholly unmapped byte ranges remaining. Two naming/order questions remain deliberately narrow:
+
+- determine the semantic purpose of each route descriptor's final `+$0A.w` (`race+$0A`, `+$16`, `+$22`); all checked retail race records currently store `$0000`, so do not invent a meaning merely from structure;
+- prove the exact index-to-name ordering of the six `race+$50..+$5A` AI upgrade-choice weights. The six corresponding Gasoline Alley families are Turbos, Brakes, Tyres, Crew, MPG and Engine, and the weighting arithmetic is established, but the direct `weight 0..5 -> family name` association still needs one source-level tie.
+
+Do not reopen the established route descriptor start/end/count layout, `race+$24/+26` HUD base, `race+$2A` event number, `race+$46` preview descriptor, `race+$4A/+4C/+4E` regional marker group, or `race+$6C.l` Route A/B Y-sign polarity selector unless contradictory evidence appears.
 
 ## Pit-entry activation and custom race setup
 
