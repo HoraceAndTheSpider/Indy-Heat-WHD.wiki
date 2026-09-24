@@ -2,7 +2,7 @@
 
 Updated: 23 September 2026
 
-This page is the quick reference for physical circuit templates and the four main per-track resource layers. Loader details are on [[Disk Image, Loader and Runtime Resource Map]]; routes and race structures have their own dedicated pages.
+This page is the quick reference for physical circuit templates and the main per-track resources/race setup data. Loader details are on [[Disk Image, Loader and Runtime Resource Map]]; routes and race structures have their own dedicated pages.
 
 ## Physical templates
 
@@ -79,18 +79,44 @@ The four longs at race offsets:
 
 point at `+2.w` inside the four consecutive resource-directory entries for the selected track. This links a race record directly to its Backdrop/Foreground/Surface/Recovery set.
 
-## Compact race setup
+## Race setup is more than the current `$68` package
 
-Package `race_setup.bin` is `$68` bytes and carries the established authoring subset:
+The existing `race_setup.bin` is `$68` bytes and carries the current legacy authoring subset:
 
 ```text
 race+$28          laps
 race+$5C/+5E      flag position
-race+$62/+66/+6A  start/grid origin/orientation
-race+$32          four pit slots, $58 bytes total
+race+$62/+66       start/grid origin
+race+$6A          Grid X direction (+X/-X)
+four pit records   $58 bytes total, referenced by race+$32
 ```
 
-Exact pit/race layout is on [[Race, Car and Pit Runtime Structures]].
+New pit-entry tracing proves that a complete relocated race setup also needs race-level pit-control data which the `$68` file does **not** currently contain:
+
+```text
+race+$2C.w  pit-pickup screen-X centre
+race+$2E.w  pit-pickup screen-Y top
+race+$30.w  pit-pickup horizontal half-width
+race+$60.w  pit approach/guide Y
+```
+
+The pit-pickup vertical height is hard-coded by the retail game as 30 screen pixels.
+
+The current WHDLoad loader mirrors the `$68` limitation: it copies laps, flag, start/grid data and the four pit records, but does not overwrite `+$2C/+2E/+30/+60`. Consequently a custom circuit can retain the invisible pit-entry region and pit guide from its structural retail template.
+
+This is particularly important when the visible pitlane has been moved. A custom road passing through the inherited template's region can activate genuine pit behaviour in the wrong place.
+
+Exact consumers, retail values and runtime addresses are on [[Race, Car and Pit Runtime Structures]].
+
+## Start/finish and lap progression
+
+Do not treat the flag position or start-grid origin as the gameplay lap-counting line.
+
+The current disassembly evidence shows that human lap progression is driven by waypoint progress/sequence wrapping. The flag at `race+$5C/+5E` is presentation position; start data at `+$62/+66` places the grid and `+$6A` supplies the settled Grid X direction (`+X/-X`).
+
+The newly identified `+$2C/+2E/+30` rectangle is a **pit-pickup** region, not a lap checkpoint.
+
+See [[Waypoint, AI and Car Behaviour]] for the established sequence-wrap mechanism.
 
 ## Regional maps
 

@@ -61,15 +61,28 @@ The boundary record is not silently treated as another ordinary point. Retail de
 
 Test-34 custom routes do **not** require the retail A/B or B/C shared-boundary alias: each authored route retains its own point 0 and explicit boundary in the custom route arena.
 
-## Routes
+## The three route sets are not three simple standalone lanes
 
-Current functional interpretation:
+Older project shorthand described:
 
-- Route A — principal AI route;
-- Route B — alternate normal AI route;
-- Route C — service/pit route.
+- Route A as the principal AI route;
+- Route B as an alternate normal AI route;
+- Route C as the service/pit route.
 
-Stock route-count fingerprints:
+That wording is too simple and should not be used as a structural rule.
+
+Retail inspection now confirms that **all three route sets contain ordinary lap-chain records plus appended branch/rejoin records**. These appended records can carry repeated sequence values and non-linear/backward links. Pit-related topology is therefore represented through the waypoint graph/branches rather than by treating Route C as one complete standalone pitlane.
+
+Route A/B/C remain useful identities because the game has three descriptors and route-local data, and Route C has clear service/pit relevance. However:
+
+```text
+Route C != "all pitlane points"
+Route A/B != "main circuit only"
+```
+
+When diagnosing pit entry, lap progression or route switching, inspect the actual link graph and progress values within the active route set rather than assuming physical record order or route letter alone defines the lane.
+
+Stock route-count fingerprints remain:
 
 | Circuit | A | B | C |
 |---|---:|---:|---:|
@@ -94,7 +107,7 @@ Retail routes contain:
 
 - duplicated sequence values;
 - route-local gaps;
-- branch runs;
+- appended branch/rejoin runs;
 - values that align approximately across A/B/C rather than simply matching physical record indices.
 
 Consequently, “cleaning” route data must not blindly renumber every physical point.
@@ -107,11 +120,65 @@ The high bit of `+2.b` is a separate proved **AI Turbo** marker used by the AI p
 
 ## Human lap validation
 
-No separate rectangular checkpoint table has been proved.
+Human lap counting is waypoint/progress based. It is not triggered by crossing the displayed flag position, the start-grid origin or the newly discovered pit-pickup rectangle.
 
-Human cars still use waypoint/progress processing. A valid forward lap requires late-route progress followed by a correct low-sequence wrap; reverse wrapping can reject/decrement progress.
+The core runtime path around `$A494..$A4C8` does the following:
 
-Sequence values are therefore core gameplay state.
+```text
+car+$2FC.l -> current waypoint record
+current progress = waypoint+$2.b & $7F
+previous progress = car+$316.b
+car+$316.b = current progress
+```
+
+The helper around `$A4CC..$A4E6` treats a new progress value in the low wrap range as a possible lap transition:
+
+```text
+new progress < 4
+```
+
+It then requires the previous progress to have reached a sufficiently late part of the route before accepting the forward wrap. That late threshold is derived from the active runtime route structure at:
+
+```text
+(car+$2F2)+$0A
+```
+
+with the byte shifted right once before comparison.
+
+A valid forward wrap increments:
+
+```text
+car+$318.w
+```
+
+The same helper is then used with the old/new values exchanged so a valid reverse wrap can reject/decrement progress rather than granting a lap.
+
+Therefore a working start/finish topology must provide a coherent **late-sequence -> 0/1/2/3** transition through every branch the human car can actually follow.
+
+This is especially important around pit branches. A branch can physically cross the same area as the main circuit yet behave differently for lap counting if its sequence history reaches the low values through a different link/progress path.
+
+The exact semantic name of the active route structure byte at `+$0A` remains a narrow research item, but the low-sequence wrap mechanism itself is now established.
+
+### Pit-pickup region is separate
+
+A rectangular positional test does now exist in the race code, but it is for pit pickup:
+
+```text
+race+$2C/+2E/+30
+```
+
+It must not be confused with a start/finish checkpoint. See [[Race, Car and Pit Runtime Structures]].
+
+## Custom circuit 14 relevance
+
+The current `circuit_14` retains Illinois route shape and many sequence/link semantics but has moved physical waypoint coordinates.
+
+Its inherited Illinois pit-pickup rectangle overlaps several appended Route-A/B/C records near the low/high sequence transition. This makes two previously confusing symptoms compatible rather than contradictory:
+
+1. the main road can activate genuine pit behaviour because it lies inside an inherited race-level pit region;
+2. lap counting can differ between the normal-road and pit branch because the human lap state follows the actual waypoint link/progress sequence traversed.
+
+The successful CPU lap count does not prove the human branch is correct: AI route/state selection can follow a different graph path from the human car.
 
 ## Relocation history: tests 16, 17 and the test-34 resolution
 

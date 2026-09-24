@@ -216,7 +216,7 @@ The four `$16`-byte pit records occupy `$58` bytes at:
 $95000
 ```
 
-The active race pit pointer is repointed there.
+The active race pit pointer is repointed there. For `circuit_10+`, `load_active_custom_pits` loads the current `$68` `race_setup.bin`, copies only bytes `+$10..+$67` into the `$95000` pit arena, then writes `$95000` to `race+$32`.
 
 Additional active package data is staged at:
 
@@ -226,6 +226,32 @@ $95200  presentation
 $95300  name
 $95400  template
 ```
+
+### Important limitation of the current `$68` race setup
+
+The current slave source explicitly describes `race_setup.bin` as the legacy `$68` compact layout. `apply_circuit_setup` copies only:
+
+```text
+race+$28          laps
+race+$5C/+5E      flag X/Y
+race+$62/+66       start/grid origin
+race+$6A          Grid X direction (+X/-X)
+```
+
+and the separate custom-pit path copies the four pit records beginning at file `+$10`.
+
+New disassembly work proves additional race-level pit-control fields:
+
+```text
+race+$2C.w  pit-pickup screen-X centre
+race+$2E.w  pit-pickup screen-Y top
+race+$30.w  pit-pickup horizontal half-width
+race+$60.w  pit approach/guide Y
+```
+
+None of these four words is currently overwritten by the package loader. A `circuit_10+` event therefore retains them from its selected structural retail template. This is now a known custom-track runtime limitation and explains how a moved custom main road can trigger the template circuit's invisible pit region.
+
+Do not treat successful custom pit-record relocation to `$95000` as proof that all pit-entry logic has been relocated; the race-level pickup/approach fields remain in the active `$82` race record. Exact game consumers and retail values are documented on [[Race, Car and Pit Runtime Structures]].
 
 The established package members remain:
 

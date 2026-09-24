@@ -12,9 +12,38 @@ The major graphics locations and normal selectors are now settled on [[Race Pres
 - identify resource `$0C`;
 - classify the 80 non-normal-driving `$38` frames inside each 112-frame perspective block (`+0..39` and `+72..111` relative to each block);
 - determine the exact consumer/state distinction between `$10` and `$11`, particularly why IDs `04,05,13,15,26,37` are not simple mirrors;
-- identify which physical side, if any fixed side naming is appropriate, corresponds to normal `$05` pit-crew presentation 0 versus presentation 1.
 
-Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame-family ranges, or the confirmed female-driver `+$1B` lookup.
+Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame-family ranges, the settled `pit+$14` Pit Side selector, or the confirmed female-driver `+$1B` lookup.
+
+
+## Pit-entry activation and custom race setup
+
+The positional pit-pickup region is now established and documented on [[Race, Car and Pit Runtime Structures]]:
+
+```text
+race+$2C.w  centre X
+race+$2E.w  top Y
+race+$30.w  horizontal half-width
+vertical height = 30 screen pixels
+race+$60.w  pit approach/guide Y used with selected pit service X
+```
+
+The current `$68` `race_setup.bin` and test-34 loader do not serialise/override these fields, so custom circuits currently inherit them from the chosen retail template. This is a proved format/runtime gap, not an unresolved hypothesis.
+
+Remaining investigation is deliberately narrow:
+
+- finish tracing the **additional speed/state gating** that converts presence in the proved pickup region into automatic pit commitment; the user's runtime observation is that low speed makes unwanted pickup reproducible;
+- confirm whether `race+$60` has any consumer beyond the proved pit-approach path before assigning a more specific permanent name;
+- when the package/runtime format is next revised, carry these proved fields explicitly rather than relying on the structural template.
+
+Do not re-investigate `pit+$14`: it is the settled Pit Side selector used by the normal `$05` pit-crew presentation.
+Do not re-investigate `race+$6A`: it is the settled **Grid X direction** field (`$0000 = +X`, `$8000/negative = -X`) used to mirror the local start-grid X offsets before origin addition.
+
+## Lap-wrap threshold semantics
+
+Human lap progression is now proved to use the current waypoint's low-seven-bit progress value, `car+$316.b` as the previous-progress latch, and `car+$318.w` as the lap/progress count. A possible forward lap begins when the new progress is below 4 and the previous progress is sufficiently late.
+
+The late threshold is derived from `(car+$2F2)+$0A`, shifted right once. The remaining question is the best semantic name/ownership of that `+$0A` runtime-route value. Do not reopen the basic late -> `0..3` wrap mechanism unless contradictory runtime evidence appears.
 
 ## Runtime-test the experimental per-route sequence squash
 
@@ -50,12 +79,6 @@ If variable championship length is later wanted, native progression/end-of-champ
 The retail championship calculation was previously observed as a running total divided by 11.
 
 It remains to be proved/updated only in the context of future variable championship length. It is not a blocker for the current 11-event runtime.
-
-## Broader `race+$6A` meaning
-
-The code-proven grid effect is settled: a negative value mirrors local grid-car X before origin addition.
-
-Only the broader semantic meaning of the field remains unresolved. Do not investigate this unless a feature genuinely requires more than the proved mirror/orientation behaviour.
 
 ## Auto Foreground validation
 
