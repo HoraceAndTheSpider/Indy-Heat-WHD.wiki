@@ -308,7 +308,7 @@ The file loads at `$94000`, is decoded/compacted and relative links are validate
 
 Current custom routes retain each route's independent point 0 and explicit boundary. No retail shared-boundary byte alias is required between A/B or B/C.
 
-The selected retail template's descriptor `+$0A` words remain inherited. Their exact semantic purpose remains a narrow unresolved race-record investigation.
+The current test-43 Slave still leaves the three route-descriptor lap guards inherited from the selected retail template. Their semantic purpose is now settled and editor v0.113+ carries explicit replacements in `route_settings.bin`; applying those values is part of the next dedicated custom-runtime update.
 
 ## Pits, race setup, presentation and name
 
@@ -329,32 +329,35 @@ $95300  name
 $95400  template
 ```
 
-### Current `$68` race setup limitation
+### Editor v0.114 `$70` race setup / current Slave pending
 
-The current `race_setup.bin` is a legacy compact layout. It carries:
-
-```text
-race+$28          laps
-race+$5C/+5E      flag X/Y
-race+$62/+66      start/grid origin
-race+$6A          Grid X direction (+X/-X)
-four $16 pit records
-```
-
-It does not currently carry the established race-level pit-control fields:
+Editor v0.114 now exports an explicit `$70` `race_setup.bin`:
 
 ```text
-race+$2C.w  pit-pickup screen-X centre
-race+$2E.w  pit-pickup screen-Y top
-race+$30.w  pit-pickup horizontal half-width
-race+$60.w  pit approach/guide Y
++00..+01  race+$28.w laps
++02..+05  race+$5C/+5E flag X/Y
++06..+0F  race+$62/+66/+6A start/grid data
++10..+67  four raw $16-byte pit records
++68..+69  race+$2C.w pit-pickup centre X
++6A..+6B  race+$2E.w pit-pickup top Y
++6C..+6D  race+$30.w pit-pickup half-width
++6E..+6F  race+$60.w Pit approach Y
 ```
 
-A `circuit_10+` event therefore still inherits these four words from its selected structural retail template.
+The Pitlane field set is settled. The pickup region is 30 screen pixels high; after approach acquisition, final service commitment also uses fixed runtime state/timer logic, normally requires the live forward-speed value below `$0100`, and requires fewer than 3 integer world-X units from the selected pit service X. Those checks are engine behaviour and do not require more race setup fields.
 
-That is a known custom-track format/runtime gap and is one of the next development targets. The planned Pitlane editor/package revision should carry these fields explicitly once the remaining pit-gating investigation is complete.
+The current test-43 Slave predates v0.114. It still consumes the old `$68` content and therefore does not yet apply the appended Pitlane words. This is a runtime implementation gap, not an open data-structure question.
 
-The established package members remain:
+The next dedicated custom-runtime task should update the Slave to the **current** editor package contract and apply both:
+
+```text
+route_settings.bin   three A/B/C minimum-previous-sequence lap guards
+race_setup.bin $70   four explicit Pitlane controls
+```
+
+Do not add a `$68`-versus-`$70` compatibility branch to the Slave merely for unreleased development packages. The editor can import an old `$68` ZIP, fill the missing controls and re-export the current `$70` representation before runtime use.
+
+The established package members are therefore:
 
 ```text
 background.bin
@@ -363,13 +366,14 @@ surface.bin
 recovery.bin
 preview.bin
 waypoints.bin
-race_setup.bin
+route_settings.bin  current editor authoring sidecar
+race_setup.bin      current editor export = $70
 presentation.bin
-name.bin       optional
-template.bin   emitted by current editor; optional for legacy compatibility
+name.bin            optional
+template.bin        emitted by current editor
 ```
 
-Do not revise `race_setup.bin` merely by appending guessed fields. Preserve compatibility with existing `$68` packages and choose a versioned extension/sidecar only after the final pit/race field set is settled.
+The long-term custom-track rule remains that semantically meaningful custom data should come from the package rather than be silently inherited from the retail structural host.
 
 ## Mandatory custom loading
 
@@ -422,13 +426,18 @@ The shared timer/current-lap renderer at `$6B02` remains untouched.
 
 ## AI upgrade-choice weights
 
-The six `race+$50..+$5A` words are established AI upgrade-selection weights. They are not prices.
+The six `race+$50..+$5A` words are established AI upgrade-selection weights. They are not prices. Their source-proven order is:
 
-They are currently inherited as part of the selected retail/native race template and are not carried in IHPL v1/v2.
+```text
+race+$50.w  Turbos
+race+$52.w  Brakes
+race+$54.w  Tyres
+race+$56.w  Crew
+race+$58.w  MPG
+race+$5A.w  Engine
+```
 
-The exact `weight index 0..5 -> Turbos / Brakes / Tyres / Crew / MPG / Engine` association is still unresolved. Once that mapping is source-proven, a planned follow-up is to allow the championship playlist to set per-event AI shop weights.
-
-Do not encode assumed family names into a playlist format before that mapping is proved.
+They are currently inherited as part of the selected retail/native race template and are not carried in IHPL v1/v2. The ordering is now settled, so the planned follow-up can extend the championship playlist/editor/runtime to author these six per-event AI shop weights explicitly.
 
 ## Current runtime contract
 

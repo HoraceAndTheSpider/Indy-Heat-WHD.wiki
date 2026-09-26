@@ -1,8 +1,8 @@
 # Editor and Track Package Workflow
 
-Updated: 24 September 2026
+Updated: 25 September 2026
 
-Current development editor deliverable: **v0.112**.
+Current development editor deliverable: **v0.113**.
 
 The v0.101 module split remains the ownership baseline; later versions continue the same modular approach rather than moving unrelated functionality back into `brush-library.js`.
 
@@ -44,7 +44,7 @@ There must be one authoritative application version.
 Current delivered version:
 
 ```text
-0.112
+0.113
 ```
 
 `index.html` owns the application identity/version and cache-busters for changed modules must be updated with the release.
@@ -205,11 +205,36 @@ A link target must remain on the same route.
 
 The experimental Per-route sequence squash remains OFF by default pending in-game validation because retail Route C data contains route-local gaps which appear to preserve cross-route progress alignment.
 
+### Lap-count route guard
+
+Editor v0.113 adds one route-level **Minimum previous sequence for lap** value for Routes A, B and C.
+
+The setting is used when route progress returns to the game's low lap-start range `0..3`. It tells the game how far around that route the car must already have progressed before the return may count as a lap. `0` preserves the original retail behaviour. The editor exposes `0..63`; the native descriptor stores twice that value because the game shifts the byte right once before comparing it.
+
+The control does **not** create a start-of-lap sequence. A route still needs at least one sequence value in `0..3`; sequence `0` specifically is optional because `1`, `2` or `3` can also form the low side of the wrap.
+
+These values are authored explicitly rather than being taken from a retail host. Circuit ZIP export writes `route_settings.bin`:
+
+```text
+IHRS v1, $0C bytes
++$00..+$03  "IHRS"
++$04.w      version = 1
++$06.w      size = $000C
++$08.b      Route A minimum previous sequence, 0..63
++$09.b      Route B minimum previous sequence, 0..63
++$0A.b      Route C minimum previous sequence, 0..63
++$0B.b      reserved = 0
+```
+
+Existing packages without `route_settings.bin` import as explicit `0/0/0`. `waypoints.bin` remains IHWP v1, so this authoring addition does not disturb the proven custom-route payload format.
+
+The current WHDLoad slave does not yet consume `route_settings.bin`. Runtime application is intentionally deferred to the later systematic custom-track **no-inheritance** pass; the editor/package data is already explicit so that pass will not need to invent authoring semantics.
+
 ## Race authoring and lap policy
 
 The Race editor owns current compact `race_setup.bin` fields and presentation/HUD authoring.
 
-As of v0.112:
+As of v0.114:
 
 ```text
 authored race laps = 2..20
@@ -221,7 +246,7 @@ Imported `race_setup.bin` lap values below 2 are normalised to 2 by the editor.
 
 One-lap races are deliberately not a project target.
 
-The current compact setup still does not carry all race-level pit-entry fields. That gap is intentionally deferred to the planned Pitlane editor/package pass after the remaining pit-path research is finished.
+Editor v0.114 expands `race_setup.bin` to `$70` and explicitly carries the four proved race-level Pitlane controls as described below. Older `$68` development packages remain editor-importable and are upgraded on the next export.
 
 ## Playlist Editor
 
@@ -273,29 +298,36 @@ The editor re-parses its completed output before download as a self-check.
 
 ### Planned AI shop-weight extension
 
-The six `race+$50..+$5A` words are established AI upgrade-choice weights. The exact index-to-upgrade-family association is still being researched.
+The six `race+$50..+$5A` words are established AI upgrade-choice weights, with the source-proven family order:
 
-After that mapping is proved, the Playlist Editor is planned to gain per-event AI shop weighting/bonus controls.
+```text
++$50  Turbos
++$52  Brakes
++$54  Tyres
++$56  Crew
++$58  MPG
++$5A  Engine
+```
 
-Do not label the six controls as Turbos/Brakes/Tyres/Crew/MPG/Engine until the index mapping is source-proven.
+The Playlist Editor is planned to gain per-event AI shop weighting/bonus controls using those names. No such controls are implemented yet.
 
 Do not silently change IHPL v2's four-byte event layout. Preserve v1/v2 import compatibility and introduce any expanded playlist representation explicitly/versionedly once the final data requirement is known.
 
-## Planned Pitlane editor
+## Race / Pitlane editor
 
-A dedicated Pitlane authoring pass is planned after the remaining pit-path investigation.
-
-Established data that must be represented includes:
+Editor v0.114 incorporates Pitlane authoring into **Race / Pitlane** mode. The race-level controls are:
 
 ```text
-race+$2C.w  pit-pickup centre X
-race+$2E.w  pit-pickup top Y
-race+$30.w  pit-pickup half-width
-             vertical height is fixed at 30 screen pixels
-race+$60.w  pit approach/guide Y (current cautious semantic name)
+race+$2C.w  Pickup centre X
+race+$2E.w  Pickup top Y
+race+$30.w  Pickup half-width
+             pickup height is fixed at 30 screen pixels
+race+$60.w  Pit approach Y
 ```
 
-and the four `$16` pit records:
+The overlay shows the pickup rectangle directly. Its origin and width can be dragged, and the four values can also be entered numerically. When a pit slot is selected, the overlay also shows the projected approach target formed from that pit's own service X and the shared Pit approach Y.
+
+The four existing `$16` pit records remain editable:
 
 ```text
 +00.l service X
@@ -307,9 +339,23 @@ and the four `$16` pit records:
 +14.w Pit Side selector
 ```
 
-The Pitlane editor should visualise the pickup region and pit targets rather than exposing only raw numeric fields.
+The editor deliberately does **not** expose the later fixed commitment rules as circuit settings. The game normally requires a live speed value below `$0100` and fewer than 3 integer world-X units from the car's selected service X, together with its internal pit state/timer gates. Those are engine rules, not additional race-record fields.
 
-Do not finalise a new package binary layout until the remaining speed/state gating and `race+$60` consumer research is complete. Existing `$68` setup files must remain import-compatible.
+### `race_setup.bin` v0.114 layout
+
+Current export is always `$70` bytes:
+
+```text
++00..+67  established compact race/pit setup
++68.w     pickup centre X
++6A.w     pickup top Y
++6C.w     pickup half-width
++6E.w     Pit approach Y
+```
+
+Older `$68` ZIPs may still be opened in the editor. Because they contain no Pitlane words, the four controls are seeded from the inferred template during migration; re-export writes the displayed values explicitly into the current `$70` format. This import convenience does not require a corresponding WHDLoad legacy path.
+
+The current WHDLoad test-43 Slave has not yet been updated to consume the appended words. Applying them, together with `route_settings.bin`, is the next separate runtime task.
 
 ## Special Functions
 

@@ -88,6 +88,20 @@ Surface painting works on the real 160×112 logical map, so one cell always repr
 Foreground editing works at native 320×256 one-pixel resolution. Right-click paints the opposite of the selected foreground value. `$2804` resources preserve the four bytes trailing the `$2800` bitmap.
 
 
+### Race / Pitlane
+
+Race / Pitlane mode now covers both the existing grid/pit objects and the invisible pit-entry controls. Enable **Pitlane activation** to show the 30-pixel-high screen-space pickup rectangle.
+
+- Drag **PIT PICKUP** to move the pickup centre X / top Y.
+- Drag **WIDTH** to change the horizontal half-width.
+- Select a pit slot to show its **P# APPROACH** point, which combines that pit's service X with the shared Pit approach Y.
+- The four numeric controls provide exact editing for Pickup centre X, Pickup top Y, Pickup half-width and Pit approach Y.
+
+The rectangle is an acquisition/steering zone, not an instant service box. After acquisition the engine still requires its internal pit state/timer conditions, normally a live speed below `$0100`, and alignment to within fewer than 3 integer world-X units of the selected service X before committing the car to service. Those fixed engine checks are shown for understanding but are not editable circuit fields.
+
+Current circuit export writes these four controls explicitly into the appended eight bytes of the `$70` `race_setup.bin`. Older `$68` development ZIPs can be opened and then re-exported in the current format.
+
+
 ## Race retail-graphics inspector
 
 Race mode includes a development retail-graphics/animation inspector. Its purpose is visual inspection/alignment against authentic `Disk.1` assets; it is not a separate source of reverse-engineering truth.

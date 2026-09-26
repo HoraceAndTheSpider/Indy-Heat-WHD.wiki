@@ -1,6 +1,6 @@
 # Further Investigation
 
-Updated: 24 September 2026
+Updated: 25 September 2026
 
 This is the single Wiki page for unresolved work. Settled findings must be moved to the relevant subject/data page and removed from here. Do not create additional “research backlog”, “unknowns”, “future investigation” or equivalent Wiki pages.
 
@@ -17,120 +17,20 @@ Remaining questions are narrow:
 
 Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame-family ranges, the settled `pit+$14` Pit Side selector, or the confirmed female-driver `+$1B` lookup.
 
-## Race-record semantic refinements
+## Deferred custom-track no-inheritance runtime pass
 
-The full native `$82` race record is structurally mapped on [[Race, Car and Pit Runtime Structures]]. There are no wholly unmapped byte ranges remaining.
+Project rule: a custom circuit should ultimately supply its own semantically meaningful data rather than depend on values inherited from the retail structural host.
 
-The remaining race-record work is deliberately narrow.
+Editor v0.113+ authors the three proved route lap-guard values explicitly in `route_settings.bin` (`IHRS` v1). Editor v0.114 also exports the four proved race-level Pitlane controls explicitly in the appended `$68..+$6F` words of the current `$70` `race_setup.bin`.
 
-### Route descriptor final words
+The current WHDLoad test-43 runtime does not yet consume either addition. The next dedicated runtime task should therefore apply both together:
 
-Determine the semantic purpose of the final word in each `$0C` route descriptor:
+- copy the three authored lap guards from `route_settings.bin` into the active A/B/C route descriptors;
+- consume the current `$70` `race_setup.bin` and copy the authored pit-pickup centre X, pickup top Y, pickup half-width and Pit approach Y into the active race record;
+- do not add a legacy `$68` runtime branch merely for development packages: old ZIPs can be opened by the editor and re-exported in the current format first;
+- continue the broader rule that a custom track should not depend on semantically meaningful values inherited from its retail structural host.
 
-```text
-race+$0A.w  Route A descriptor final word
-race+$16.w  Route B descriptor final word
-race+$22.w  Route C descriptor final word
-```
-
-All checked retail race records currently store `$0000`.
-
-Do not invent a meaning merely from structure. This may also connect to the remaining lap-wrap threshold naming question because the lap logic reads a `+$0A` value from the current runtime route object.
-
-### AI upgrade-choice weight ordering
-
-The six words at:
-
-```text
-race+$50
-race+$52
-race+$54
-race+$56
-race+$58
-race+$5A
-```
-
-are proved AI upgrade-choice weights.
-
-The executable names six Gasoline Alley upgrade families:
-
-```text
-Turbos
-Brakes
-Tyres
-Crew
-MPG
-Engine
-```
-
-The weighting arithmetic and six corresponding upgrade-state records are established, but the direct:
-
-```text
-weight index 0..5 -> named upgrade family
-```
-
-association still needs one source-level proof.
-
-This is a priority because the planned Playlist Editor extension will allow per-event AI shop weighting/bonuses. Do not implement named playlist controls until this mapping is settled.
-
-Do not reopen the established route descriptor start/end/count layout, `race+$24/+26` HUD base, `race+$2A` event number, `race+$46` preview descriptor pointer, `race+$4A/+4C/+4E` regional marker group, `race+$6A` Grid X direction or `race+$6C.l` Route A/B Y-sign polarity selector unless contradictory evidence appears.
-
-## Pit-entry activation and Pitlane authoring
-
-The positional pit-pickup region is established:
-
-```text
-race+$2C.w  centre X
-race+$2E.w  top Y
-race+$30.w  horizontal half-width
-vertical height = 30 screen pixels
-race+$60.w  pit approach/guide Y used with selected pit service X
-```
-
-The existing `$68` `race_setup.bin` does not serialise/override these words, so a custom circuit still inherits them from its structural retail template.
-
-That is a proved format/runtime gap, not a hypothesis.
-
-### Remaining investigation
-
-Finish only the missing pieces required to author the pitlane safely:
-
-- trace the additional speed/state gating that converts presence inside the established pickup region into automatic pit commitment;
-- confirm whether `race+$60` has any consumer beyond the proved pit-approach path before assigning a narrower permanent name;
-- confirm any additional race-level field needed by the pit-entry/approach behaviour before freezing a new package structure.
-
-The user's runtime observation remains important evidence: low speed made the inherited pickup region on the normal road reproducibly trigger the pit behaviour.
-
-Do not re-investigate `pit+$14`: it is the settled Pit Side selector used by the normal `$05` pit-crew presentation.
-
-Do not re-investigate `race+$6A`: it is the settled Grid X direction (`$0000 = +X`, `$8000/negative = -X`).
-
-### Planned Pitlane editor
-
-Once the above field set is settled:
-
-- add a dedicated Pitlane authoring UI;
-- show the race-level pickup rectangle visually;
-- expose/visualise the approach target;
-- continue to expose the four per-car pit service/PIT-board/crew/Pit Side records;
-- make custom packages carry the proved race-level pit controls explicitly;
-- retain import compatibility with existing `$68` race setup files.
-
-Do not decide the final binary extension merely to begin the UI. It may be an expanded/versioned setup or a dedicated sidecar; choose after the final field set is known.
-
-## Lap-wrap threshold semantics
-
-Human lap progression is proved to use:
-
-- current waypoint low-seven-bit progress;
-- `car+$316.b` as previous-progress latch;
-- `car+$318.w` as lap/progress count.
-
-A possible forward lap begins when the new progress is below 4 and the previous progress is sufficiently late.
-
-The late threshold is derived from `(car+$2F2)+$0A`, shifted right once.
-
-The remaining question is the best semantic name/ownership of that `+$0A` runtime-route value. Do not reopen the basic late -> `0..3` wrap mechanism unless contradictory runtime evidence appears.
+This is implementation work, not further semantic investigation: the lap-guard and Pitlane field meanings are settled on [[Race, Car and Pit Runtime Structures]].
 
 ## Runtime-test the experimental per-route sequence squash
 
@@ -163,7 +63,7 @@ Do not reopen the test-35..43 retail-selection path unless new runtime evidence 
 
 ### Remaining release regression
 
-Before declaring WHDLoad 1.3 complete, still perform a consolidated regression after the remaining Pitlane/shop-weight/package work:
+Before declaring WHDLoad 1.3 complete, still perform a consolidated regression after the remaining custom-runtime/shop-weight/package work:
 
 - several consecutive custom races;
 - two custom circuits sharing one structural template;
@@ -180,16 +80,21 @@ Do not return to the old `$75A90/$75AE8`, `$7E000` or deferred-background scheme
 
 ## Playlist AI shop bonuses / weights
 
-This is a planned feature, blocked only by the exact six-weight semantic ordering.
+The six-weight semantic ordering is now source-proven:
 
-Current IHPL v1/v2 events store only:
+```text
++$50 Turbos   +$52 Brakes   +$54 Tyres
++$56 Crew     +$58 MPG      +$5A Engine
+```
+
+The remaining work here is implementation of the planned per-event playlist/editor/runtime controls. Current IHPL v1/v2 events store only:
 
 ```text
 circuit / Track ID
 lap override
 ```
 
-After the six `race+$50..+$5A` weight indices are mapped to named upgrade families:
+Next steps:
 
 1. define the desired per-event authoring semantics (explicit values and/or inherit);
 2. extend the Playlist Editor;

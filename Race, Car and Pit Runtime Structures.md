@@ -59,17 +59,20 @@ Every byte in the native `$82` race record can now be assigned to a recognised f
 race+$00.l  Route A runtime start pointer
 race+$04.l  Route A runtime end / boundary-record pointer
 race+$08.w  Route A ordinary record count
-race+$0A.w  Route A extra descriptor word; retail records currently all $0000
+race+$0A.b  Route A minimum-previous-sequence lap guard, stored doubled; retail $00
+race+$0B.b  Route A descriptor tail byte; no active consumer identified
 
 race+$0C.l  Route B runtime start pointer
 race+$10.l  Route B runtime end / boundary-record pointer
 race+$14.w  Route B ordinary record count
-race+$16.w  Route B extra descriptor word; retail records currently all $0000
+race+$16.b  Route B minimum-previous-sequence lap guard, stored doubled; retail $00
+race+$17.b  Route B descriptor tail byte; no active consumer identified
 
 race+$18.l  Route C runtime start pointer
 race+$1C.l  Route C runtime end / boundary-record pointer
 race+$20.w  Route C ordinary record count
-race+$22.w  Route C extra descriptor word; retail records currently all $0000
+race+$22.b  Route C minimum-previous-sequence lap guard, stored doubled; retail $00
+race+$23.b  Route C descriptor tail byte; no active consumer identified
 
 race+$24.w  lap/timer HUD base X
 race+$26.w  lap/timer HUD base Y
@@ -91,16 +94,16 @@ race+$4A.w  regional-map marker X
 race+$4C.w  regional-map marker Y
 race+$4E.w  regional-map marker frame, retail range 0..3
 
-race+$50.w  AI upgrade-choice weight 0
-race+$52.w  AI upgrade-choice weight 1
-race+$54.w  AI upgrade-choice weight 2
-race+$56.w  AI upgrade-choice weight 3
-race+$58.w  AI upgrade-choice weight 4
-race+$5A.w  AI upgrade-choice weight 5
+race+$50.w  AI Turbos upgrade-choice weight
+race+$52.w  AI Brakes upgrade-choice weight
+race+$54.w  AI Tyres upgrade-choice weight
+race+$56.w  AI Crew upgrade-choice weight
+race+$58.w  AI MPG upgrade-choice weight
+race+$5A.w  AI Engine upgrade-choice weight
 
 race+$5C.w  flag screen X
 race+$5E.w  flag screen Y
-race+$60.w  pit approach/guide Y used with selected pit service X
+race+$60.w  Pit approach Y used with selected pit service X
 
 race+$62.l  start/grid origin X, signed 16.16
 race+$66.l  start/grid origin Y, signed 16.16
@@ -110,13 +113,7 @@ race+$6C.l  Route A/B Y-sign polarity selector; retail $00000000 or $FFFFFFFF
 race+$70..+$81  Gasoline Alley display-name field, $12 bytes
 ```
 
-The remaining semantic refinements are intentionally narrow:
-
-- the exact purpose of each route descriptor's final `+$0A.w` is not yet proved; all three words are `$0000` in every retail race record examined;
-- the six `+$50..+$5A` words are proved AI upgrade-choice weights, but the exact index-to-upgrade-name order still needs one direct source association;
-- `race+$60` is proved in the pit-approach path but retains a cautious name until all consumers are classified.
-
-These unresolved naming/order questions are tracked only on [[Further Investigation]].
+The six `+$50..+$5A` AI upgrade-choice weights are now mapped to their named upgrade families. The Pitlane fields are also settled, including `race+$60` as **Pit approach Y**. The only direct `+$60(A0)` consumer found in the decompressed game is the pit-approach path described below.
 
 ### Route descriptor sub-structure
 
@@ -128,7 +125,8 @@ Route A:
 race+$00.l  runtime start pointer
 race+$04.l  runtime end pointer; points at the explicit boundary record
 race+$08.w  ordinary six-byte record count
-race+$0A.w  extra descriptor word
+race+$0A.b  minimum previous sequence required before a return to 0..3 can count as a lap
+race+$0B.b  currently unconsumed/reserved
 ```
 
 Route B:
@@ -137,7 +135,8 @@ Route B:
 race+$0C.l  runtime start pointer
 race+$10.l  runtime end pointer; points at the explicit boundary record
 race+$14.w  ordinary six-byte record count
-race+$16.w  extra descriptor word
+race+$16.b  minimum previous sequence required before a return to 0..3 can count as a lap
+race+$17.b  currently unconsumed/reserved
 ```
 
 Route C:
@@ -146,12 +145,19 @@ Route C:
 race+$18.l  runtime start pointer
 race+$1C.l  runtime end pointer; points at the explicit boundary record
 race+$20.w  ordinary six-byte record count
-race+$22.w  extra descriptor word
+race+$22.b  minimum previous sequence required before a return to 0..3 can count as a lap
+race+$23.b  currently unconsumed/reserved
 ```
 
 The ordinary route records are the established complemented six-byte waypoint records. The descriptor end identifies the explicit boundary record, which can alias the next retail descriptor's start. Full waypoint format, boundary handling, link topology and the warning against treating A/B/C as three simple standalone lanes are on [[Waypoint, AI and Car Behaviour]].
 
-The final descriptor word is structurally real even though its retail value is currently always zero. Test-34 custom routes preserve/inherit the selected structural template's three descriptor-final words rather than inventing new values.
+The descriptor tail is now understood more precisely. The first byte (`+$0A` relative to each descriptor) is a lap-counting guard. When the car's new route sequence enters `0..3`, the game reads this byte, arithmetic-shifts it right once, and requires the previous sequence to be at least that resulting value before it accepts the transition as a forward lap wrap.
+
+In plain terms, this lets a route say: **“do not count a return to sequence 0–3 as a lap unless the car had already reached at least sequence N.”** All retail routes store zero, so the original game effectively has no extra minimum and relies on route topology/sequence numbering to avoid false wraps. Sequence `0` itself is not mandatory: any value `0`, `1`, `2` or `3` is in the recognised low wrap range. Conversely, a route with no `0..3` sequence at all cannot count a lap through this mechanism; increasing the guard does not replace the low-range requirement.
+
+The stored byte is twice the human-facing value because the game shifts it right once before comparison. The useful non-negative authored range is therefore `0..63`. The second byte of each descriptor tail (`race+$0B/$17/$23`) has no consumer in the traced descriptor-selection, nearest-waypoint or lap-wrap paths and remains conservatively described as unconsumed/reserved.
+
+Editor v0.113+ exposes the three human-facing minimum values and writes them explicitly to `route_settings.bin` (`IHRS` v1). The current WHDLoad slave does not yet consume that sidecar, so applying these authored values at runtime is part of the later custom-track no-inheritance pass.
 
 ### HUD placement and championship event number
 
@@ -292,27 +298,20 @@ They place/select the circuit marker over the regional map rather than positioni
 
 ### AI upgrade-choice weighting table
 
-`race+$50..+$5A` is one six-word table, not six unrelated values:
+`race+$50..+$5A` is one six-word table of **AI upgrade-selection weights/priorities**, not shop prices. The source-proven family order is:
 
-```text
-race+$50.w  upgrade-choice weight 0
-race+$52.w  upgrade-choice weight 1
-race+$54.w  upgrade-choice weight 2
-race+$56.w  upgrade-choice weight 3
-race+$58.w  upgrade-choice weight 4
-race+$5A.w  upgrade-choice weight 5
-```
+| Race field | Candidate | Upgrade-state record | Upgrade family |
+|---|---:|---:|---|
+| `race+$50.w` | 0 | `+$74` | Turbos |
+| `race+$52.w` | 1 | `+$8A` | Brakes |
+| `race+$54.w` | 2 | `+$A0` | Tyres |
+| `race+$56.w` | 3 | `+$B6` | Crew |
+| `race+$58.w` | 4 | `+$CC` | MPG |
+| `race+$5A.w` | 5 | `+$E2` | Engine |
 
-The selection routine pairs those six words with six `$16`-byte-spaced upgrade-state records:
+The decisive consumer begins around runtime `$7DC2`. It loads the current race record and explicitly selects candidate indices `0..5` in sequence, pairing each index with the corresponding race word and `$16`-byte-spaced upgrade-state record shown above. This proves the weight-index ordering.
 
-```text
-candidate 0  state record +$74
-candidate 1  state record +$8A
-candidate 2  state record +$A0
-candidate 3  state record +$B6
-candidate 4  state record +$CC
-candidate 5  state record +$E2
-```
+The upgrade-family identities are independently supported by the state-record consumers: `+$8A` affects braking/deceleration, `+$A0` feeds steering/handling, `+$B6` affects pit-service delay, `+$CC` is used by fuel-consumption/efficiency logic and `+$E2` contributes to speed setup. The remaining first state record `+$74` is therefore Turbos. The executable's six Gasoline Alley help records appear in the same order: Turbos, Brakes, Tyres, Crew, MPG, Engine.
 
 The game computes the candidate preference approximately as:
 
@@ -321,20 +320,7 @@ level = currentValue / perPurchaseIncrement
 score = raceWeight * (11 - level)
 ```
 
-and compares candidates after a separate eligibility/helper check. The important settled behaviour is therefore that these are **AI upgrade-selection weights/priorities**, not shop prices. As the AI car has more of a category, that category's effective preference falls.
-
-The executable's own Gasoline Alley help text names exactly six upgrade families:
-
-```text
-Turbos
-Brakes
-Tyres
-Crew
-MPG
-Engine
-```
-
-The six-record relationship is proved, but the exact `weight 0..5 -> name` ordering is not yet source-proven and remains on [[Further Investigation]]. Do not silently label the six offsets with an assumed shop-screen order.
+and compares candidates after a separate eligibility/helper check. As the AI car has more of a category, that category's effective preference falls.
 
 Retail values:
 
@@ -378,22 +364,26 @@ Current retail values are `$FFFFFFFF` for Illinois, Indianapolis and Michigan, a
 
 The wider A/B/C topology and the fact that route letters are not equivalent to simple main/alternate/pit lanes are documented on [[Waypoint, AI and Car Behaviour]].
 
-### Current compact custom `race_setup.bin`
+### Current authored custom `race_setup.bin`
 
-The current `$68` `race_setup.bin` is therefore a **legacy compact subset**, not the complete native race record:
+Editor v0.114 expands the authored setup from the earlier `$68` migration format to `$70` bytes. The first `$68` bytes are unchanged and the four proved race-level Pitlane controls are appended explicitly:
 
 ```text
 +00..+01  race+$28.w laps
 +02..+05  race+$5C/+5E flag X/Y
 +06..+0F  race+$62/+66/+6A start data
 +10..+67  four raw $16-byte pit records
++68..+69  race+$2C.w pit-pickup centre X
++6A..+6B  race+$2E.w pit-pickup top Y
++6C..+6D  race+$30.w pit-pickup half-width
++6E..+6F  race+$60.w Pit approach Y
 ```
 
-It does **not** currently serialise the route descriptors, HUD/presentation data, event number, `race+$2C/+2E/+30/+60`, the four physical track-resource links, the preview/marker data, the six AI upgrade weights or `race+$6C`.
+The editor still accepts an older `$68` circuit package so an existing development ZIP can be opened. Because that old file has no Pitlane words, the editor starts those four controls from the inferred retail template currently used to reconstruct the package. Once re-exported, the circuit receives an explicit `$70` setup containing the displayed values. This is an **editor migration path**, not a proposed WHDLoad compatibility branch.
 
-Most of those omissions are intentional because other custom-package components own the equivalent authored data: routes are carried separately by `waypoints.bin`, the four physical track assets are separate resource files, the miniature is `preview.bin`, and regional-map/HUD presentation uses its own presentation sidecar. The current functional gap identified by the pit investigation is specifically that `race+$2C/+2E/+30/+60` are still inherited from the structural retail template.
+Other race-record data continues to be owned elsewhere where appropriate: routes by `waypoints.bin` plus `route_settings.bin`, physical track graphics by their resource files, the miniature by `preview.bin`, and regional-map/HUD presentation by `presentation.bin`. The six named AI upgrade weights remain race-local data and are intended for the planned per-event Playlist Editor/runtime override rather than the circuit package.
 
-Some fields also correctly remain supplied by the selected retail structural template. The pit-control gap is important because custom tracks can inherit a retail pit-pickup region that no longer matches the authored road/pit layout. See [Pit-pickup region](#pit-pickup-region) below and [[WHDLoad Runtime Overrides and Custom Track Loading]] for the current custom-memory architecture.
+The current WHDLoad test-43 runtime has not yet been changed to consume the appended eight bytes. That is the next separate runtime task together with `route_settings.bin`; the intended custom-track contract is explicit authored data rather than host-template inheritance.
 
 ## Grid/start placement
 
@@ -426,47 +416,76 @@ $8000/negative -X
 
 The game implements `-X` by negating the local grid X offsets before adding the shared race origin at `+$62/+$66`. This determines which X direction the four-car starting formation extends from the origin. The settled semantic label is **Grid X direction (+X/-X)**. Do not return this field to an unresolved “Start orient” state.
 
-## Pit-pickup region
+## Pit-pickup region and activation
 
-A previously unmapped race-level pit-entry region is now code-proven.
+Pit entry is not a single invisible “teleport box”. The game uses a short sequence of checks which are now sufficiently understood for authoring.
 
-The game compares the car's projected/screen coordinates against:
+### 1. Enter the pickup band
+
+The race record defines a screen-space rectangle:
 
 ```text
-race+$2C.w  centre X
-race+$2E.w  top Y
+race+$2C.w  pit-pickup centre X
+race+$2E.w  pit-pickup top Y
 race+$30.w  horizontal half-width
+height       fixed by the game at 30 screen pixels
 ```
 
-The vertical height is hard-coded as `$1E` = 30 screen pixels.
-
-The positional tests are equivalent to:
+For the Y side, the game sets a live car-state flag while:
 
 ```text
-race+$2E <= car screen Y < race+$2E + 30
-abs(car screen X - race+$2C) < race+$30
+pickup top <= car screen Y < pickup top + 30
 ```
 
-Relevant live car fields in this path are:
+For the X side, the approach path requires:
 
 ```text
-car+$216.w  projected/screen X used by the pit-zone test
-car+$218.w  projected/screen Y used by the pit-zone test
-car+$2DE    state flags; bit 1 is set while the Y test is inside the pit band
+abs(car screen X - pickup centre X) < pickup half-width
+```
+
+The horizontal comparison is strict: equality with the half-width is outside the region.
+
+The live values used by these tests are:
+
+```text
+car+$216.w  projected/screen X
+car+$218.w  projected/screen Y
+car+$2DE    state flags; bit 1 records that the car is inside the vertical pickup band
 car+$2EA.l  pointer to this car's selected $16-byte pit record
 ```
 
-Code evidence:
+### 2. Approach the car's own pit box
 
-- around runtime `$A33E..$A362`, `car+$218` is compared with `race+$2E` and `race+$2E + $1E`;
-- around `$A3B8..$A3D8`, `car+$216` is compared with `race+$2C` using `race+$30` as the absolute horizontal tolerance;
-- the same path then loads `car+$2EA`, takes the selected pit record's service X, and pairs it with `race+$60` as a pit approach/guide target.
+Being inside the rectangle does not by itself commit the car to a service stop. When the game's existing pit-routing state is active, being inside the pickup region changes the steering target to:
 
-The exact additional state/speed gating that turns presence in this region into an automatic pit commitment remains a narrow unresolved item on [[Further Investigation]]. The positional region itself and its fields are established.
+```text
+X = selected pit record service X, integer/high word
+Y = race+$60.w Pit approach Y
+```
+
+`race+$60` is therefore permanently labelled **Pit approach Y**. A scan of direct displacement-based consumers found no second `+$60(A0)` race-record use.
+
+In plain terms, the rectangle is the area where the game can acquire the pit approach; after acquisition it guides each car towards its own service X at a shared approach Y.
+
+### 3. Slow and align before service commitment
+
+Final pit commitment occurs later and has additional runtime checks. The relevant proved behaviour is:
+
+- the existing pit-routing/state gate must be active;
+- the car must still have the vertical pickup-band state;
+- a pit-entry timer/state must have reached the point where commitment is allowed;
+- normally the car's live forward-speed value at `car+$246.w` must be below `$0100`; one existing runtime state can bypass this speed test;
+- the car's integer world X must be within fewer than 3 units of its selected pit service X;
+- only then is the committed/in-pit state bit set.
+
+The `$0100` speed threshold, the fewer-than-3 service-X tolerance and the timer/state flags are **fixed engine behaviour**, not race-record values. They therefore do not need extra Pitlane controls in a circuit package.
+
+This explains the earlier custom-track observation: a normal road which passes through an inherited retail pickup rectangle can acquire genuine pit steering, and slowing/alignment can then satisfy the later commitment checks. The fault is not necessarily a waypoint jump; it can be the invisible Pitlane controls being in the wrong place.
 
 ### Retail values
 
 Retail race records contain the following pit-control values:
+
 
 | Circuit | `+$2C` centre X | `+$2E` top Y | `+$30` half-width | `+$60` approach Y |
 |---|---:|---:|---:|---:|
@@ -494,7 +513,7 @@ with the horizontal comparison using the strict `< half-width` test.
 
 ### Custom circuit 14 diagnostic evidence
 
-The current `circuit_14` uses Illinois as structural template 0, while the current `$68` `race_setup.bin` cannot override the Illinois pit-pickup fields.
+The current development `circuit_14` originated from Illinois structural template 0. Before v0.114 its `$68` `race_setup.bin` could not override the Illinois pit-pickup fields; v0.114 can now author those four values explicitly in the `$70` setup.
 
 Several current custom Route-A branch records project inside the inherited Illinois region, including:
 
@@ -556,7 +575,7 @@ $95000
 
 The active race record's pit pointer is repointed there. Each later custom event overwrites the same active slot; there is no permanent per-race pit allocation.
 
-The current custom pit loader copies the four pit records from `race_setup.bin +$10`, but the race-level pit-pickup fields at `race+$2C/+2E/+30/+60` remain inherited from the structural retail template.
+The current test-43 custom pit loader copies the four pit records from `race_setup.bin +$10`. Editor v0.114 now appends the four race-level Pitlane controls at `race_setup.bin +$68..+$6F`, but the current Slave does not consume those appended words yet. Runtime application is intentionally deferred to the next dedicated WHDLoad task.
 
 ## Driver/car presentation state used by PIT-board graphics
 
@@ -636,7 +655,7 @@ The native descriptor layout is documented in [Route descriptor sub-structure](#
 
 For an active packaged route set, the custom runtime repoints the three descriptors in the disposable `$95600` race record to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated. This applies to `circuit_10+` and can also be used by optional packaged route overrides for built-in circuits without modifying the retail source route data.
 
-The selected retail structural template's descriptor-final `+$0A` words remain inherited.
+The current WHDLoad runtime still leaves the three descriptor lap-guard bytes inherited from the selected retail structural template. This is a known custom-track runtime gap, not the intended long-term contract. Editor v0.113+ authors the values explicitly in `route_settings.bin`; the next dedicated custom-runtime pass must copy those package values into the active descriptors instead of retaining the template bytes. The same pass will apply the explicit v0.114 Pitlane words from the `$70` `race_setup.bin`.
 
 Custom routes retain each authored route's independent point 0 and explicit boundary record; they do not require the retail shared-boundary byte alias between A/B or B/C.
 
@@ -664,7 +683,7 @@ This superseded the earlier experimental NEG/ADD-13 hypothesis.
 ```text
 championship events   1..99
 circuit IDs           0..99
-custom race length    1..20 laps
+custom race length    2..20 laps
 active race record    $95600..$95681, reused every event
 ```
 

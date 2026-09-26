@@ -137,13 +137,28 @@ The helper around `$A4CC..$A4E6` treats a new progress value in the low wrap ran
 new progress < 4
 ```
 
-It then requires the previous progress to have reached a sufficiently late part of the route before accepting the forward wrap. That late threshold is derived from the active runtime route structure at:
+It then applies a route-specific safety setting before accepting the forward wrap. `car+$2F2` is the currently active `$0C`-byte race route descriptor, so its `+$0A.b` is exactly:
 
 ```text
-(car+$2F2)+$0A
+Route A = race+$0A.b
+Route B = race+$16.b
+Route C = race+$22.b
 ```
 
-with the byte shifted right once before comparison.
+The game arithmetic-shifts that byte right once and compares the previous sequence against the result. In plain terms the setting means:
+
+> Only count a return to sequence 0–3 as a lap if the car had previously reached at least this sequence.
+
+For example, with a minimum previous sequence of `30`:
+
+```text
+12 -> 2   not a lap
+35 -> 2   can be a lap
+```
+
+All 33 retail route descriptors store zero, so the stock game normally accepts the low-range transition without an additional late-sequence minimum. The stored descriptor byte is twice the displayed setting; a human-facing value of `30` is stored as `$3C`. The useful authored range is `0..63`.
+
+Sequence `0` is not uniquely required. The lap helper recognises any new sequence `0`, `1`, `2` or `3`. A route with no `0..3` value at all will therefore not generate a normal lap wrap, and the minimum-previous-sequence setting cannot substitute for that missing low-range value.
 
 A valid forward wrap increments:
 
@@ -157,7 +172,7 @@ Therefore a working start/finish topology must provide a coherent **late-sequenc
 
 This is especially important around pit branches. A branch can physically cross the same area as the main circuit yet behave differently for lap counting if its sequence history reaches the low values through a different link/progress path.
 
-The exact semantic name of the active route structure byte at `+$0A` remains a narrow research item, but the low-sequence wrap mechanism itself is now established.
+Editor v0.113 exposes this per route as **Minimum previous sequence for lap**. `0` preserves retail behaviour. The editor persists the three values explicitly in `route_settings.bin`; current WHDLoad runtime consumption of that sidecar is deferred to the later no-inheritance custom-track pass.
 
 ### Pit-pickup region is separate
 
@@ -211,7 +226,7 @@ compacts/rebuilds the route runtime layout
 rebuilds relative links
 repoints the three active route descriptors
 retains each route's own point 0 and boundary
-inherits the selected template's descriptor +$0A words
+currently leaves the descriptor lap-guard bytes inherited at runtime (known gap; editor v0.113 authors explicit package values in `route_settings.bin`)
 ```
 
 This is the current custom-route model. Therefore the old statement “arbitrary waypoint relocation is impossible” is too broad; the actual lesson is that relocation must reproduce the complete runtime descriptor/link semantics.
