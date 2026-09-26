@@ -4,7 +4,7 @@
 
 This document originally recorded a **future cleanup/optimisation milestone** for the Indy Heat WHDLoad slave. The largest planned relocation has now been implemented in **1.3 test 47**.
 
-It is retained as the rationale/audit record for that change and for any smaller cleanup which remains after the custom-track no-inheritance pass. It is **not** an instruction to repeat the completed buffer-relocation work.
+It is retained as the rationale/audit record for that change and for any smaller cleanup which remains. The custom-track no-inheritance pass is now complete through test 50. This document is **not** an instruction to repeat the completed buffer-relocation work.
 
 The editor still has final features to complete and there are outstanding reverse-engineering investigations which may change:
 
@@ -20,7 +20,7 @@ The optimisation pass must therefore be carried out **only after those items are
 
 ## Current runtime position
 
-Current checked-in source is **WHDLoad 1.3 test 47**. Test 43 remains the broad mixed-championship runtime acceptance point; test 46 fixed repeat-championship restart state and test 47 retains it while adding CPU Choices and the high-memory workspace relocation.
+Current user-tested source is **WHDLoad 1.3 test 50**. Test 43 remains the broad mixed-championship runtime acceptance point; test 46 fixed repeat-championship restart state, test 47 added CPU Choices and the high-memory workspace relocation, and tests 48–50 removed the remaining custom-record/resource/template inheritance and duplicate loading work.
 
 The authored race-length policy remains **2–20 laps** and one-lap races remain deliberately unsupported.
 
@@ -30,7 +30,7 @@ Do not reopen the test-35–43 retail-selection investigation during later size 
 
 The modern slave contains substantially more code than the original 1.21 slave. Before test 47, a notable additional part of the file-size increase came from **zero-filled working buffers reserved inside the assembled Slave image**.
 
-The pre-test-47 source had large `ds.b`, `ds.w` and `ds.l` reservations for waypoint scratch, playlist/name data, template/circuit maps, region selectors, path/presentation scratch and captured retail templates. Test 47 moved the major CUSTOM2-only members of that set into the fixed `$96000..$97FFF` workspace.
+The pre-test-47 source had large `ds.b`, `ds.w` and `ds.l` reservations for waypoint scratch, playlist/name data, template/circuit maps, region selectors, path/presentation scratch and captured retail race records. Test 47 moved the major CUSTOM2-only members of that set into the fixed `$96000..$97FFF` workspace; test 50 subsequently removed the obsolete structural-template map/inference path.
 
 Small slave-local state and a few small buffers remain where clarity/lifetime make that appropriate; the old list must not be treated as a current relocation backlog.
 
@@ -49,7 +49,7 @@ The checked-in `whdload/IndyHeat.Slave` at current master after the workspace mo
 
 This supersedes the earlier 11,172-byte / 44.7%-zero reference. The previous multi-kilobyte zero runs are no longer present.
 
-Test 47 moved the principal CUSTOM2-only work buffers into fixed high Chip RAM, including playlist storage, template/circuit maps, region selector, waypoint scratch, path/presentation/CPU scratch and the ten captured retail race templates. Remaining Slave size is therefore predominantly code/small state rather than accidentally embedded multi-kilobyte workspace.
+Test 47 moved the principal CUSTOM2-only work buffers into fixed high Chip RAM, including playlist storage, event mapping, region selector, waypoint scratch, path/presentation/CPU scratch and ten captured retail race-record snapshots. Test 50 removed the obsolete structural-template map. Remaining Slave size is therefore predominantly code/small state rather than accidentally embedded multi-kilobyte workspace.
 
 ## Existing high-Chip runtime arena
 
@@ -64,23 +64,23 @@ $90000  surface
 $92000  recovery
 $93000  preview
 $94000  route/IHWP arena
-$95000  pits/setup/presentation/name/template/meta
+$95000  pits/setup/presentation/name/private resource metadata
 $95F00  diagnostics
 $96000..$97FFF  test-47 CUSTOM2 workspace
 $98000  current minimum end of custom arena/workspace
 ```
 
-Default custom-mode BaseMem extends to `$C0000`. The major workspace move has therefore already been carried out; future architecture work should reuse/repack this documented area only where the final no-inheritance design requires it.
+Default custom-mode BaseMem extends to `$C0000`. The major workspace move and no-inheritance cleanup have already been carried out; future architecture work should reuse/repack this documented area only where a concrete package/runtime simplification requires it.
 
 ## Completed relocation and remaining optimisation scope
 
-Test 47 already applied the category/lifetime distinction below to the largest CUSTOM2-only buffers. Retain these rules for any remaining cleanup or for buffers removed/repacked by the no-inheritance pass.
+Test 47 already applied the category/lifetime distinction below to the largest CUSTOM2-only buffers. Retain these rules for any remaining package/runtime cleanup.
 
 ### 1. Large CUSTOM2-only temporary/workspace buffers
 
-This category was the main target of test 47 and is now substantially complete. Playlist data, event maps, region selector, waypoint/path/presentation/CPU scratch and captured retail templates now use named fixed addresses in `$96000..$97FFF` rather than large `ds.*` blocks embedded in the Slave.
+This category was the main target of test 47 and is now substantially complete. Playlist data, event mapping, region selector, waypoint/path/presentation/CPU scratch and captured retail race-record snapshots use named fixed addresses in `$96000..$97FFF` rather than large `ds.*` blocks embedded in the Slave.
 
-If the no-inheritance pass removes template maps/templates or changes package scratch requirements, repack or delete the affected high-memory slots deliberately; do not move the same data back into the Slave image.
+Test 50 removed the structural-template map/inference path. If later package consolidation changes scratch requirements, repack or delete affected high-memory slots deliberately; do not move the same data back into the Slave image.
 
 ### 2. Small persistent slave state
 
@@ -89,7 +89,7 @@ Small state values do not need to be moved merely to save a few bytes.
 Examples may include:
 
 - active event index;
-- active circuit/template identifiers;
+- active circuit/event identifiers;
 - a few pointers;
 - flags;
 - counters;
@@ -222,7 +222,7 @@ When prerequisites are met, use a staged cleanup rather than moving every buffer
 8. Only then consider smaller buffers where the saving is worthwhile.
 9. Finish with a complete mixed-championship regression.
 
-Large obvious candidates such as waypoint scratch and captured retail templates should normally be considered before tiny counters or flags.
+Large obvious candidates should normally be considered before tiny counters or flags. The previous waypoint/template-related candidates have already been addressed; do not recreate them merely for another relocation pass.
 
 ## Required runtime regression after cleanup
 
@@ -252,7 +252,7 @@ At minimum re-test:
 - average MPH calculation;
 - low-memory `MemConfig=1` retail-only path.
 
-Test 43's successful retail/custom/short/long championship behaviour is the baseline that must not regress.
+Test 43's successful retail/custom/short/long championship behaviour remains the broad baseline; tests 48–50 add the accepted clean custom-record/resource/template-removal behaviour which must also not regress.
 
 ## Size acceptance
 

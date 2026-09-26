@@ -99,6 +99,8 @@ So descriptor flag `$0200` is a **palette-family remap flag**, not track geometr
 
 All ten miniature circuit-preview descriptors use `+$0A.w = $0000`, so circuit previews do **not** request this auxiliary mask/remap.
 
+WHDLoad test 49/50 now uses that generic contract directly for `circuit_10+`. The Slave builds a private descriptor at `$95570` with `+$00.l = 0`, `+$04.w = 1`, `+$06.l` pointing to the private preview resource entry at `$95558+2`, and `+$0A.w = 0`. `race+$46.l` points to this descriptor. The preview resource entry itself contains the known `$0A02` decompressed length and resident `$93000` payload pointer, so the custom MiniMap no longer borrows a retail descriptor or performs the old retail-preview load/copy step.
+
 ### Four-plane race-object colour remap
 
 For the four-plane race objects, the source nibble does not directly equal the final 32-colour palette entry. The established mapping is:

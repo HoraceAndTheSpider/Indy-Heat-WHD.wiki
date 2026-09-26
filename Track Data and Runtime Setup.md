@@ -81,9 +81,9 @@ The four longs at race offsets:
 
 point at `+2.w` inside the four consecutive resource-directory entries for the selected track. This links a race record directly to its Backdrop/Foreground/Surface/Recovery set.
 
-## Current `$70` race setup package
+## Current `$74` race setup package
 
-Editor v0.114 uses a `$70`-byte `race_setup.bin`. It keeps the earlier `$68` layout intact and appends the four proved race-level Pitlane controls:
+Editor v0.124 uses a `$74`-byte `race_setup.bin`. It keeps the established compact race/pit layout, the four proved race-level Pitlane controls, and appends the explicit Route A/B starting-assignment polarity:
 
 ```text
 +00..+01  race+$28.w laps
@@ -94,13 +94,14 @@ Editor v0.114 uses a `$70`-byte `race_setup.bin`. It keeps the earlier `$68` lay
 +6A..+6B  race+$2E.w pit-pickup top Y
 +6C..+6D  race+$30.w pit-pickup half-width
 +6E..+6F  race+$60.w Pit approach Y
++70..+73  race+$6C.l Route A/B starting-assignment polarity
 ```
 
 The pickup height is fixed by the game at 30 screen pixels and is therefore not another package field. The later final-service checks — normally forward speed below `$0100`, plus fewer than 3 integer world-X units from the selected service X, together with existing state/timer gates — are also fixed engine behaviour rather than circuit data.
 
-The editor can still import an older `$68` development ZIP. Its missing four Pitlane values are initially seeded from the inferred retail template so the package remains editable; the next export always writes an explicit `$70` file. No matching legacy-format branch is intended for WHDLoad.
+The editor can still import older `$68` and `$70` development packages for migration. Current export always writes the explicit `$74` format.
 
-The current test-43 WHDLoad loader predates this editor update and still applies only the original `$68` content. Runtime application of the appended four words is deliberately grouped with `route_settings.bin` in the next custom-runtime task.
+WHDLoad test 50 consumes the complete `$74` setup for `circuit_10+`, including the four Pitlane controls and `race+$6C.l`. The pit block is reused from the already-loaded setup rather than reopening the file.
 
 Exact consumers, retail values and the staged pit-entry behaviour are on [[Race, Car and Pit Runtime Structures]].
 

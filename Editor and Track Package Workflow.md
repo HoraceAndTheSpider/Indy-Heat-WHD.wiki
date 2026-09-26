@@ -2,7 +2,7 @@
 
 Updated: 26 September 2026
 
-Current development editor deliverable: **v0.122**.
+Current development editor deliverable: **v0.124**.
 
 The v0.101 module split remains the ownership baseline; later versions continue the same modular approach rather than moving unrelated functionality back into `brush-library.js`.
 
@@ -10,7 +10,7 @@ The v0.101 module split remains the ownership baseline; later versions continue 
 
 The HTML5 editor is the authoring tool for Indy Heat circuit data and presentation assets. It can work from retail `Disk.1`, imported circuit packages and custom circuit slots.
 
-The design target is full custom-circuit independence: selecting, switching or comparing a custom circuit must materialise that circuit's own authored data rather than silently exposing a retail host. Current v0.122/test-47 still retains a narrow structural-host implementation dependency, documented below, which is scheduled for removal.
+Custom-circuit independence is now the runtime model: selecting, switching or comparing a custom circuit materialises that circuit's own authored data rather than assigning it a retail parent/template. The editor may still use an internal retail-shaped host workspace, but that is not exported runtime identity.
 
 The editor has three top-level workspaces:
 
@@ -71,9 +71,9 @@ Correct labels in place if needed; do not redo the resource-location investigati
 
 A custom circuit's logical identity is its `circuit_10..99` number and package data. It is not conceptually “modified Illinois” or the child of another retail circuit.
 
-The current editor implementation nevertheless uses an internal `hostIndex` / retail record as a temporary workspace so existing Backdrop/resource/race/waypoint editing machinery can materialise a custom package. Current v0.122 packages also still emit `template.bin` because WHDLoad test 47 uses the same structural-host concept. Treat this as implementation scaffolding, not circuit identity.
+The current editor implementation may still use an internal `hostIndex` / retail record as a temporary workspace so existing Backdrop/resource/race/waypoint editing machinery can materialise a custom package. This is implementation scaffolding only: current v0.124 exports do not include `template.bin`, and WHDLoad test 50 has no retail-template identity for `circuit_10+`.
 
-Code must therefore use custom package/circuit identity rather than treating the `<select>` numeric host value as globally unique. The planned no-inheritance pass removes `template.bin` from the runtime/package contract; the editor may retain an internal disposable host workspace temporarily, but it should no longer be user-facing custom metadata.
+Code must therefore use custom package/circuit identity rather than treating the `<select>` numeric host value as globally unique. The editor may retain an internal disposable host workspace temporarily, but it is not user-facing custom metadata and is not part of the runtime package contract.
 
 The A/B comparison controls beneath the circuit selector remember two circuit identities:
 
@@ -233,13 +233,13 @@ IHRS v1, $0C bytes
 
 Existing packages without `route_settings.bin` import as explicit `0/0/0`. `waypoints.bin` remains IHWP v1, so this authoring addition does not disturb the proven custom-route payload format.
 
-WHDLoad `1.3 test 47` now requires and applies `route_settings.bin` for `circuit_10+`. The editor/package values and runtime descriptors are therefore explicit rather than inherited.
+WHDLoad `1.3 test 50` applies `route_settings.bin` for `circuit_10+`. The editor/package values and runtime descriptors are therefore explicit rather than inherited.
 
 ## Race authoring and lap policy
 
 The Race editor owns current compact `race_setup.bin` fields and presentation/HUD authoring.
 
-As of v0.122:
+As of v0.124:
 
 ```text
 authored race laps = 2..20
@@ -251,11 +251,11 @@ Imported `race_setup.bin` lap values below 2 are normalised to 2 by the editor.
 
 One-lap races are deliberately not a project target.
 
-Current v0.122 export remains `$70` and explicitly carries the four proved race-level Pitlane controls. WHDLoad test 47 consumes all `$70` bytes. Older `$68` development packages remain editor-importable and are upgraded on export.
+Current v0.124 export is `$74`: it carries the four proved race-level Pitlane controls plus the explicit `race+$6C.l` Route A/B starting-assignment polarity. WHDLoad test 50 consumes the complete `$74` file. Older `$68/$70` development packages remain editor-importable and are upgraded on export.
 
 ## Playlist Editor
 
-Editor v0.122 exports the compact current IHPL representation consumed directly by WHDLoad test 47. The Slave deliberately carries no old playlist-version compatibility layer.
+Editor v0.124 exports the compact current IHPL representation consumed directly by WHDLoad test 50. The Slave deliberately carries no old playlist-version compatibility layer.
 
 ### Championship length and circuit IDs
 
@@ -305,11 +305,11 @@ Selecting Playlist exposes six `0..255` sliders in the established family order:
 Turbos, Brakes, Tyres, Crew, MPG, Engine
 ```
 
-For custom circuits, v0.122 exports the circuit defaults as six-byte `cpu_choices.bin`. Test 47 first prepares the circuit/template record, applies `cpu_choices.bin` where present, then applies a Playlist override last when bit 7 is set. The event-transition look-forward is intentional: Gasoline Alley sees the upcoming event's values before its CPU purchase pass.
+For custom circuits, v0.124 exports the circuit defaults as six-byte `cpu_choices.bin`. Test 50 builds the clean custom race record, applies `cpu_choices.bin` where present, then applies a Playlist override last when bit 7 is set. The event-transition look-forward is intentional: Gasoline Alley sees the upcoming event's values before its CPU purchase pass.
 
 ## Race / Pitlane editor
 
-Editor v0.122 retains Pitlane authoring in **Race / Pitlane** mode. The race-level controls are:
+Editor v0.124 retains Pitlane authoring in **Race / Pitlane** mode. The race-level controls are:
 
 ```text
 race+$2C.w  Pickup centre X
@@ -337,7 +337,7 @@ The editor deliberately does **not** expose the later fixed commitment rules as 
 
 ### Current `race_setup.bin` layout
 
-Current export is always `$70` bytes:
+Current export is always `$74` bytes:
 
 ```text
 +00..+67  established compact race/pit setup
@@ -345,15 +345,16 @@ Current export is always `$70` bytes:
 +6A.w     pickup top Y
 +6C.w     pickup half-width
 +6E.w     Pit approach Y
++70.l     Route A/B starting-assignment polarity (`$00000000` or `$FFFFFFFF`)
 ```
 
-Older `$68` ZIPs may still be opened in the editor. Because they contain no Pitlane words, the four controls are seeded from the inferred template during migration; re-export writes the displayed values explicitly into the current `$70` format. This import convenience does not require a corresponding WHDLoad legacy path.
+Older `$68` and `$70` ZIPs may still be opened in the editor for migration. Re-export writes the displayed values explicitly into the current `$74` format. Legacy `$68/$70` support is an editor import convenience; the current custom runtime expects the authored `$74` setup.
 
-WHDLoad test 47 consumes the appended Pitlane words and `route_settings.bin`.
+WHDLoad test 50 consumes the appended Pitlane words, explicit `+$70.l` Route A/B assignment and `route_settings.bin`.
 
-One meaningful race-level value is still inherited by `circuit_10+`: `race+$6C.l`, the Route A/B Y-sign polarity selector. The planned editor/package change is to expose this as a semantic two-choice route-side control and append the longword to `race_setup.bin`, producing a `$74` current package. Existing `$70` packages should use their current host value once as a migration default and then be re-exported explicitly.
+Editor v0.124 exposes `race+$6C.l` semantically as **Swap Route A/B starting assignment** rather than raw hex. Current export stores the selected `$00000000/$FFFFFFFF` value at `race_setup.bin +$70`.
 
-### Current v0.122 custom ZIP members
+### Current v0.124 custom ZIP members
 
 ```text
 background.bin
@@ -363,14 +364,13 @@ recovery.bin
 preview.bin
 waypoints.bin
 route_settings.bin
-race_setup.bin      $70
+race_setup.bin      $74
 presentation.bin
 name.bin
 cpu_choices.bin     six bytes
-template.bin        current structural-host metadata; planned for removal
 ```
 
-The next no-inheritance package revision is expected to make the circuit's meaningful runtime data fully explicit and remove `template.bin` from the runtime contract. `preview.bin` remains the actual MiniMap artwork; its generic `$46` loader descriptor can be synthesised by the Slave and needs no editor control.
+`template.bin` is no longer exported. `preview.bin` remains the actual MiniMap artwork; WHDLoad test 49/50 synthesises the generic private `$46` descriptor/resource entry and therefore needs no additional editor control.
 
 ## Special Functions
 
@@ -393,6 +393,6 @@ Their metadata/selection groundwork exists; procedural drawing behaviour remains
 
 ## Deferred runtime-memory optimisation
 
-WHDLoad test 47 has already moved the largest CUSTOM2-only playlist/template/waypoint/path/presentation scratch buffers into `$96000..$97FFF`, reducing the checked-in Slave to 8,344 bytes with no multi-kilobyte zero runs. Any further size cleanup should be re-measured from the final no-inheritance architecture rather than repeating the old buffer-relocation work.
+WHDLoad test 47 moved the largest CUSTOM2-only playlist/waypoint/path/presentation scratch buffers into `$96000..$97FFF`; tests 48–50 then removed the obsolete duplicate setup/waypoint/preview work and template machinery. The next size review should focus on consolidating the several small custom-package metadata files rather than repeating the old buffer-relocation work.
 
-Do not perform that optimisation yet. Pitlane/package and playlist shop-weight work may alter final buffer sizes. Use the separate deferred memory optimisation brief after those features/investigations settle.
+Package consolidation remains a separate architectural decision. Re-measure the compiled Slave after that work before pursuing further size-only optimisation.

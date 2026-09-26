@@ -157,7 +157,7 @@ In plain terms, this lets a route say: **“do not count a return to sequence 0�
 
 The stored byte is twice the human-facing value because the game shifts it right once before comparison. The useful non-negative authored range is therefore `0..63`. The second byte of each descriptor tail (`race+$0B/$17/$23`) has no consumer in the traced descriptor-selection, nearest-waypoint or lap-wrap paths and remains conservatively described as unconsumed/reserved.
 
-Editor v0.113+ exposes the three human-facing minimum values and writes them explicitly to `route_settings.bin` (`IHRS` v1). WHDLoad `1.3 test 47` now requires and applies that sidecar for `circuit_10+`, then clears the adjacent reserved descriptor-tail byte rather than inheriting it from a retail template.
+Editor v0.113+ exposes the three human-facing minimum values and writes them explicitly to `route_settings.bin` (`IHRS` v1). WHDLoad `1.3 test 50` applies that sidecar for `circuit_10+`, then clears the adjacent reserved descriptor-tail byte.
 
 ### HUD placement and championship event number
 
@@ -269,7 +269,7 @@ preview+$0A.w  generic conversion flags = $0000 for every circuit preview
 
 The loader at `$4432` follows `+$06`, loads/decompresses the raw preview, allocates `+$04 * $1C` bytes and writes the converted-object pointer back to `+$00`. The generic converter propagates the high byte of `+$0A` into object `+$1A.b`. Descriptor flag `$0200` is used by some non-preview banks to generate an auxiliary mask for source palette indices `4..7` and OR that mask into the fifth display bitplane, remapping those pixels to display indices `20..23`. All circuit previews use `$0000`, so they deliberately do not use that remap. See [[Race Presentation and Graphics Resources#Generic BOB-bank loader descriptor]] for the complete conversion path.
 
-The referenced preview resources are `$0A02` bytes and contain one 78×51, five-plane BOB. Therefore no meaningful circuit property needs to be inherited through `race+$46`: a custom circuit can use a private descriptor with `count=1`, `flags=0` and a pointer to its own `preview.bin` resource entry. Current test 47 still inherits a retail descriptor as part of the copied structural race template; removing that implementation dependency is part of the next no-inheritance runtime pass.
+The referenced preview resources are `$0A02` bytes and contain one 78×51, five-plane BOB. WHDLoad test 49/50 now uses that settled generic structure directly: `circuit_10+` gets a private descriptor at `$95570` with `count=1`, `flags=0` and a pointer to the private preview resource entry at `$95558`. `race+$46.l` points at the private descriptor, so no retail preview descriptor is inherited.
 
 Retail descriptor/resource mapping:
 
@@ -404,20 +404,20 @@ So `race+$6C.l` is a **Route A/B Y-sign polarity selector**: it controls which o
 
 Current retail values are `$FFFFFFFF` for Illinois, Indianapolis and Michigan, and `$00000000` for the other physical circuits. Event 11 again reuses Indianapolis.
 
-As of WHDLoad `1.3 test 47`, `circuit_10+` still receives this value from the retail structural template copied into the custom `$5902` staging record. Unlike the now-explicit route guards and Pitlane fields, `race+$6C.l` is therefore still a genuine semantic inheritance. The next package/runtime pass should author it explicitly. The planned editor control should expose its meaning rather than raw hex, for example:
+As of Editor v0.124 / WHDLoad `1.3 test 50`, `race+$6C.l` is explicit custom circuit data. The semantic editor control exposes the behaviour rather than raw hex:
 
 ```text
 Y >= 0 -> Route A, Y < 0 -> Route B
 Y >= 0 -> Route B, Y < 0 -> Route A
 ```
 
-The proposed current-package extension is to append this longword to `race_setup.bin`, growing the custom format from `$70` to `$74`. Existing custom packages can use their present host/template value once as a migration default, then be re-exported with the choice stored as circuit data.
+The current package appends this longword to `race_setup.bin`, making the modern format `$74` bytes. The editor retains `$68/$70` import compatibility for migration, but current exports store the choice explicitly.
 
 The wider A/B/C topology and the fact that route letters are not equivalent to simple main/alternate/pit lanes are documented on [[Waypoint, AI and Car Behaviour]].
 
 ### Current authored custom `race_setup.bin`
 
-Editor v0.122 still exports the current `$70` compact setup:
+Editor v0.124 exports the current `$74` compact setup:
 
 ```text
 +00..+01  race+$28.w laps
@@ -428,21 +428,16 @@ Editor v0.122 still exports the current `$70` compact setup:
 +6A..+6B  race+$2E.w pit-pickup top Y
 +6C..+6D  race+$30.w pit-pickup half-width
 +6E..+6F  race+$60.w Pit approach Y
++70..+73  race+$6C.l Route A/B starting-assignment polarity
 ```
 
-WHDLoad `1.3 test 47` consumes the complete `$70` file for `circuit_10+`; the four appended Pitlane words are no longer a pending runtime feature. The same runtime also consumes the explicit A/B/C route guards from `route_settings.bin`.
+WHDLoad `1.3 test 50` consumes the complete `$74` file for `circuit_10+`; the four Pitlane words and the Route A/B starting-assignment polarity are explicit runtime data. The same runtime also consumes the explicit A/B/C route guards from `route_settings.bin`.
 
 CPU upgrade-choice weights are now separate explicit circuit data in six-byte `cpu_choices.bin`, with an optional per-playlist-event override. They are no longer merely a planned extension.
 
-The remaining semantic race-record inheritance identified in the current custom path is `race+$6C.l`, the Route A/B Y-sign polarity selector. The planned no-inheritance package revision is therefore:
+The user runtime-tested both `$6C` polarities on a custom circuit; changing the setting altered the initial Route A/B assignment/start behaviour and resolved the cars colliding in the start sequence. This confirms the authored field is active on the custom runtime path.
 
-```text
-current race_setup.bin  $70
-planned race_setup.bin  $74
-+$70..+$73              race+$6C.l Route A/B Y-sign polarity
-```
-
-Other custom data remains owned by its dedicated files: routes by `waypoints.bin` plus `route_settings.bin`, physical track graphics by their four resource files, the miniature by `preview.bin`, regional-map/HUD presentation by `presentation.bin`, the display name by `name.bin`, and CPU choices by `cpu_choices.bin`.
+Other custom data currently remains owned by its dedicated files: routes by `waypoints.bin` plus `route_settings.bin`, physical track graphics by their four resource files, the miniature by `preview.bin`, regional-map/HUD presentation by `presentation.bin`, the display name by `name.bin`, and CPU choices by `cpu_choices.bin`. Package consolidation is tracked separately as a size/runtime simplification question.
 
 ## Grid/start placement
 
@@ -572,7 +567,7 @@ with the horizontal comparison using the strict `< half-width` test.
 
 ### Custom circuit 14 diagnostic evidence
 
-The current development `circuit_14` originated from Illinois structural template 0. Before the `$70` setup format its older `$68` package could not override the Illinois pit-pickup fields. Current v0.122 exports those four values explicitly and WHDLoad test 47 consumes them.
+The current development `circuit_14` originated from an Illinois-based editor workspace during early development. Before the `$70` setup format its older `$68` package could not override the Illinois pit-pickup fields. Current v0.124 exports those four values explicitly, together with `$6C`, and WHDLoad test 50 consumes them without assigning the custom circuit a retail runtime identity.
 
 Several current custom Route-A branch records project inside the inherited Illinois region, including:
 
@@ -634,7 +629,7 @@ $95000
 
 The active race record's pit pointer is repointed there. Each later custom event overwrites the same active slot; there is no permanent per-race pit allocation.
 
-WHDLoad test 47 copies the four pit records from `race_setup.bin +$10` into `$95000` and also consumes the explicit race-level Pitlane controls at `race_setup.bin +$68..+$6F`. The current implementation loads the same `$70` file once in `apply_circuit_setup` and again in `load_active_custom_pits`; removing that duplicate load is a straightforward optimisation for the no-inheritance pass, not a data-structure investigation.
+WHDLoad test 50 copies the four pit records from the already-loaded `$95100` `race_setup.bin +$10` block into `$95000` and consumes the explicit race-level Pitlane controls at `+$68..+$6F`. The former second `race_setup.bin` load used only for pits was removed in test 48.
 
 ## Driver/car presentation state used by PIT-board graphics
 
@@ -714,7 +709,7 @@ The native descriptor layout is documented in [Route descriptor sub-structure](#
 
 For `circuit_10+`, the custom runtime repoints the three descriptors in the disposable `$5902` staging record to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated. Optional packaged route overrides for built-in circuits operate on the selected retail circuit's own native record instead of modifying source route data.
 
-WHDLoad test 47 then requires and applies `route_settings.bin`: all three descriptor lap-guard bytes are authored explicitly and the adjacent currently unconsumed tail bytes are cleared. Route-descriptor guard inheritance is therefore resolved. The remaining race-level A/B selector inherited from the structural template is `race+$6C.l`, documented separately above.
+WHDLoad test 50 applies `route_settings.bin`: all three descriptor lap-guard bytes are authored explicitly and the adjacent currently unconsumed tail bytes are cleared. `race+$6C.l` is also explicit via `$74` `race_setup.bin`, so no route-selection field is inherited from a retail structural record.
 
 Custom routes retain each authored route's independent point 0 and explicit boundary record; they do not require the retail shared-boundary byte alias between A/B or B/C.
 
@@ -747,4 +742,4 @@ retail active record  selected circuit's native slot
 custom active record  $5902..$5983 staging record, reused for circuit_10+
 ```
 
-Retail mode remains the original eleven-event game. In CUSTOM2 playlist mode, retail events use their restored native records while `circuit_10+` still begins from one copied retail structural template at `$5902` before explicit package data is applied. The planned no-inheritance pass removes that final structural-template copy for custom circuits.
+Retail mode remains the original eleven-event game. In CUSTOM2 playlist mode, retail events use their restored native records while `circuit_10+` clears and constructs the disposable `$5902` record from explicit custom data. No retail `$82` record is copied into the custom staging record.

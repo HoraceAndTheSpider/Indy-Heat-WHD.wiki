@@ -97,7 +97,7 @@ Stock route-count fingerprints remain:
 | North California | 49 | 46 | 42 |
 | Kentucky | 82 | 80 | 77 |
 
-Current WHDLoad test 47 still uses these fingerprints only as a legacy fallback when a `circuit_10+` package lacks `template.bin`. Current editor packages normally carry `template.bin`. This structural-host mechanism is now considered temporary implementation scaffolding: the planned no-inheritance pass removes the requirement for a custom circuit to identify any retail parent/template.
+These fingerprints remain useful historical/reference data only. WHDLoad test 50 no longer uses route counts to infer a retail template for `circuit_10+`, and current editor packages no longer export `template.bin`.
 
 ## Progress/sequence values
 
@@ -172,7 +172,7 @@ Therefore a working start/finish topology must provide a coherent **late-sequenc
 
 This is especially important around pit branches. A branch can physically cross the same area as the main circuit yet behave differently for lap counting if its sequence history reaches the low values through a different link/progress path.
 
-Editor v0.113 exposes this per route as **Minimum previous sequence for lap**. `0` preserves retail behaviour. The editor persists the three values explicitly in `route_settings.bin`. WHDLoad `1.3 test 47` now requires and applies that sidecar for `circuit_10+`; the three descriptor guard bytes no longer inherit from a retail structural host.
+Editor v0.113 exposes this per route as **Minimum previous sequence for lap**. `0` preserves retail behaviour. The editor persists the three values explicitly in `route_settings.bin`. WHDLoad `1.3 test 50` applies that sidecar for `circuit_10+`; the three descriptor guard bytes are explicit custom data.
 
 ### Pit-pickup region is separate
 
@@ -193,7 +193,7 @@ Its earlier development packages used Illinois-derived Pitlane values, and that 
 1. the main road could activate genuine pit behaviour because it lay inside that race-level pit region;
 2. lap counting could differ between the normal-road and pit branch because the human lap state follows the actual waypoint link/progress sequence traversed.
 
-Current `$70` package exports carry the Pitlane values explicitly and test 47 consumes them; this is therefore historical evidence about the geometry/value choice, not a current runtime inheritance requirement.
+Current `$74` package exports carry the Pitlane values explicitly and test 50 consumes them; this is therefore historical evidence about the geometry/value choice, not a current runtime inheritance requirement.
 
 The successful CPU lap count does not prove the human branch is correct: AI route/state selection can follow a different graph path from the human car.
 
@@ -234,7 +234,7 @@ clears the adjacent currently unconsumed descriptor-tail bytes rather than inher
 
 This is the current custom-route model. Therefore the old statement “arbitrary waypoint relocation is impossible” is too broad; the actual lesson is that relocation must reproduce the complete runtime descriptor/link semantics.
 
-One race-level route-selection field remains inherited in test 47: `race+$6C.l`, the Route A/B Y-sign polarity selector. It is not part of the three route descriptors themselves. Its meaning is settled on [[Race, Car and Pit Runtime Structures#Route A/B Y-sign polarity selector]] and it is scheduled to become explicit custom package data in the next no-inheritance pass.
+`race+$6C.l`, the Route A/B Y-sign polarity selector, is not part of the three route descriptors themselves. Its meaning is settled on [[Race, Car and Pit Runtime Structures#Route A/B Y-sign polarity selector]]. Editor v0.124 stores it explicitly at `race_setup.bin +$70`, and WHDLoad test 50 applies it to the clean custom `$82` record. The user has runtime-tested both polarity states on a custom circuit.
 
 ## Normal driving direction versus Recovery direction
 

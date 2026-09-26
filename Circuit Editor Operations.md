@@ -99,7 +99,7 @@ Race / Pitlane mode now covers both the existing grid/pit objects and the invisi
 
 The rectangle is an acquisition/steering zone, not an instant service box. After acquisition the engine still requires its internal pit state/timer conditions, normally a live speed below `$0100`, and alignment to within fewer than 3 integer world-X units of the selected service X before committing the car to service. Those fixed engine checks are shown for understanding but are not editable circuit fields.
 
-Current circuit export writes these four controls explicitly into the appended eight bytes of the `$70` `race_setup.bin`. Older `$68` development ZIPs can be opened and then re-exported in the current format.
+Current circuit export writes these four controls explicitly into `race_setup.bin +$68..+$6F`; v0.124 also stores the Route A/B starting-assignment polarity at `+$70..+$73`, making the current setup `$74` bytes. Older `$68/$70` development ZIPs can be opened and re-exported in the current format.
 
 
 ## Race retail-graphics inspector
