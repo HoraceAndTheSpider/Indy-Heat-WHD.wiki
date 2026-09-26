@@ -1,6 +1,6 @@
 # Race, Car and Pit Runtime Structures
 
-Updated: 24 September 2026
+Updated: 26 September 2026
 
 This page records established race, grid-car, driver and pit runtime structures.
 
@@ -157,7 +157,7 @@ In plain terms, this lets a route say: **“do not count a return to sequence 0�
 
 The stored byte is twice the human-facing value because the game shifts it right once before comparison. The useful non-negative authored range is therefore `0..63`. The second byte of each descriptor tail (`race+$0B/$17/$23`) has no consumer in the traced descriptor-selection, nearest-waypoint or lap-wrap paths and remains conservatively described as unconsumed/reserved.
 
-Editor v0.113+ exposes the three human-facing minimum values and writes them explicitly to `route_settings.bin` (`IHRS` v1). The current WHDLoad slave does not yet consume that sidecar, so applying these authored values at runtime is part of the later custom-track no-inheritance pass.
+Editor v0.113+ exposes the three human-facing minimum values and writes them explicitly to `route_settings.bin` (`IHRS` v1). WHDLoad `1.3 test 47` now requires and applies that sidecar for `circuit_10+`, then clears the adjacent reserved descriptor-tail byte rather than inheriting it from a retail template.
 
 ### HUD placement and championship event number
 
@@ -190,13 +190,13 @@ $75CE  MOVE.W   $28(A0),D0    ; displayed lap total
 
 This feeds the presentation text equivalent to `Race << , << Laps`. No second consumer has been found which treats `race+$2A` as a championship-length or termination field.
 
-The custom WHDLoad championship runtime preserves this distinction. The ten unique retail physical circuits are kept as unchanged source records; each playlist event is copied into the reusable active record at `$95600`, then the runtime writes:
+The custom WHDLoad championship runtime preserves this distinction. Test 47 restores retail circuit IDs `0..9` into their own native race-record slots, while `circuit_10+` uses the disposable `$5902` staging record. In either case the selected live record receives:
 
 ```text
 active race+$2A = playlist event index + 1
 ```
 
-A later playlist event can therefore reuse Illinois (or an Illinois-hosted custom circuit) while still displaying its actual championship position. `race+$2A` is not the championship-end condition; completion is controlled by the playlist count and the native `$5E98` sentinel. See [[WHDLoad Runtime Overrides and Custom Track Loading]].
+A later playlist event can therefore reuse the same physical circuit or custom circuit while still displaying its actual championship position. `race+$2A` is not the championship-end condition; completion is controlled by the playlist count and the native `$5E98` sentinel. See [[WHDLoad Runtime Overrides and Custom Track Loading]].
 
 ### Championship statistics outside the race record
 
@@ -258,16 +258,18 @@ The retail race records resolve to:
 
 ### Miniature circuit preview and regional-map marker
 
-`race+$46.l` points to a twelve-byte descriptor for the small circuit preview used by the game's presentation path. The descriptor itself has the retail form:
+`race+$46.l` points to the generic twelve-byte BOB-bank loader descriptor for the small circuit preview used by the presentation path. Its fields are now resolved sufficiently for independent custom-circuit construction:
 
 ```text
-preview+$00.l  $00000000 in all checked retail descriptors; exact purpose unresolved
-preview+$04.w  $0001 in all checked retail descriptors; exact purpose unresolved
+preview+$00.l  runtime pointer to converted `$1C`-byte object array; zero before load
+preview+$04.w  object/frame count = 1 for every circuit preview
 preview+$06.l  pointer to +2.w of the preview resource-directory entry
-preview+$0A.w  $0000 in all checked retail descriptors; exact purpose unresolved
+preview+$0A.w  generic conversion flags = $0000 for every circuit preview
 ```
 
-The referenced preview resources are `$0A02` bytes and contain the established 78×51, five-plane miniature circuit image used by the custom `preview.bin` path. Runtime custom-preview replacement is documented under [MiniMap](WHDLoad-Runtime-Overrides-and-Custom-Track-Loading#minimap).
+The loader at `$4432` follows `+$06`, loads/decompresses the raw preview, allocates `+$04 * $1C` bytes and writes the converted-object pointer back to `+$00`. The generic converter propagates the high byte of `+$0A` into object `+$1A.b`. Descriptor flag `$0200` is used by some non-preview banks to generate an auxiliary mask for source palette indices `4..7` and OR that mask into the fifth display bitplane, remapping those pixels to display indices `20..23`. All circuit previews use `$0000`, so they deliberately do not use that remap. See [[Race Presentation and Graphics Resources#Generic BOB-bank loader descriptor]] for the complete conversion path.
+
+The referenced preview resources are `$0A02` bytes and contain one 78×51, five-plane BOB. Therefore no meaningful circuit property needs to be inherited through `race+$46`: a custom circuit can use a private descriptor with `count=1`, `flags=0` and a pointer to its own `preview.bin` resource entry. Current test 47 still inherits a retail descriptor as part of the copied structural race template; removing that implementation dependency is part of the next no-inheritance runtime pass.
 
 Retail descriptor/resource mapping:
 
@@ -402,11 +404,20 @@ So `race+$6C.l` is a **Route A/B Y-sign polarity selector**: it controls which o
 
 Current retail values are `$FFFFFFFF` for Illinois, Indianapolis and Michigan, and `$00000000` for the other physical circuits. Event 11 again reuses Indianapolis.
 
+As of WHDLoad `1.3 test 47`, `circuit_10+` still receives this value from the retail structural template copied into the custom `$5902` staging record. Unlike the now-explicit route guards and Pitlane fields, `race+$6C.l` is therefore still a genuine semantic inheritance. The next package/runtime pass should author it explicitly. The planned editor control should expose its meaning rather than raw hex, for example:
+
+```text
+Y >= 0 -> Route A, Y < 0 -> Route B
+Y >= 0 -> Route B, Y < 0 -> Route A
+```
+
+The proposed current-package extension is to append this longword to `race_setup.bin`, growing the custom format from `$70` to `$74`. Existing custom packages can use their present host/template value once as a migration default, then be re-exported with the choice stored as circuit data.
+
 The wider A/B/C topology and the fact that route letters are not equivalent to simple main/alternate/pit lanes are documented on [[Waypoint, AI and Car Behaviour]].
 
 ### Current authored custom `race_setup.bin`
 
-Editor v0.114 expands the authored setup from the earlier `$68` migration format to `$70` bytes. The first `$68` bytes are unchanged and the four proved race-level Pitlane controls are appended explicitly:
+Editor v0.122 still exports the current `$70` compact setup:
 
 ```text
 +00..+01  race+$28.w laps
@@ -419,11 +430,19 @@ Editor v0.114 expands the authored setup from the earlier `$68` migration format
 +6E..+6F  race+$60.w Pit approach Y
 ```
 
-The editor still accepts an older `$68` circuit package so an existing development ZIP can be opened. Because that old file has no Pitlane words, the editor starts those four controls from the inferred retail template currently used to reconstruct the package. Once re-exported, the circuit receives an explicit `$70` setup containing the displayed values. This is an **editor migration path**, not a proposed WHDLoad compatibility branch.
+WHDLoad `1.3 test 47` consumes the complete `$70` file for `circuit_10+`; the four appended Pitlane words are no longer a pending runtime feature. The same runtime also consumes the explicit A/B/C route guards from `route_settings.bin`.
 
-Other race-record data continues to be owned elsewhere where appropriate: routes by `waypoints.bin` plus `route_settings.bin`, physical track graphics by their resource files, the miniature by `preview.bin`, and regional-map/HUD presentation by `presentation.bin`. The six named AI upgrade weights remain race-local data and are intended for the planned per-event Playlist Editor/runtime override rather than the circuit package.
+CPU upgrade-choice weights are now separate explicit circuit data in six-byte `cpu_choices.bin`, with an optional per-playlist-event override. They are no longer merely a planned extension.
 
-The current WHDLoad test-43 runtime has not yet been changed to consume the appended eight bytes. That is the next separate runtime task together with `route_settings.bin`; the intended custom-track contract is explicit authored data rather than host-template inheritance.
+The remaining semantic race-record inheritance identified in the current custom path is `race+$6C.l`, the Route A/B Y-sign polarity selector. The planned no-inheritance package revision is therefore:
+
+```text
+current race_setup.bin  $70
+planned race_setup.bin  $74
++$70..+$73              race+$6C.l Route A/B Y-sign polarity
+```
+
+Other custom data remains owned by its dedicated files: routes by `waypoints.bin` plus `route_settings.bin`, physical track graphics by their four resource files, the miniature by `preview.bin`, regional-map/HUD presentation by `presentation.bin`, the display name by `name.bin`, and CPU choices by `cpu_choices.bin`.
 
 ## Grid/start placement
 
@@ -553,7 +572,7 @@ with the horizontal comparison using the strict `< half-width` test.
 
 ### Custom circuit 14 diagnostic evidence
 
-The current development `circuit_14` originated from Illinois structural template 0. Before v0.114 its `$68` `race_setup.bin` could not override the Illinois pit-pickup fields; v0.114 can now author those four values explicitly in the `$70` setup.
+The current development `circuit_14` originated from Illinois structural template 0. Before the `$70` setup format its older `$68` package could not override the Illinois pit-pickup fields. Current v0.122 exports those four values explicitly and WHDLoad test 47 consumes them.
 
 Several current custom Route-A branch records project inside the inherited Illinois region, including:
 
@@ -615,7 +634,7 @@ $95000
 
 The active race record's pit pointer is repointed there. Each later custom event overwrites the same active slot; there is no permanent per-race pit allocation.
 
-The current test-43 custom pit loader copies the four pit records from `race_setup.bin +$10`. Editor v0.114 now appends the four race-level Pitlane controls at `race_setup.bin +$68..+$6F`, but the current Slave does not consume those appended words yet. Runtime application is intentionally deferred to the next dedicated WHDLoad task.
+WHDLoad test 47 copies the four pit records from `race_setup.bin +$10` into `$95000` and also consumes the explicit race-level Pitlane controls at `race_setup.bin +$68..+$6F`. The current implementation loads the same `$70` file once in `apply_circuit_setup` and again in `load_active_custom_pits`; removing that duplicate load is a straightforward optimisation for the no-inheritance pass, not a data-structure investigation.
 
 ## Driver/car presentation state used by PIT-board graphics
 
@@ -693,9 +712,9 @@ The graphical descriptor/data format is documented in detail on [[Race Presentat
 
 The native descriptor layout is documented in [Route descriptor sub-structure](#route-descriptor-sub-structure) above.
 
-For an active packaged route set, the custom runtime repoints the three descriptors in the disposable `$95600` race record to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated. This applies to `circuit_10+` and can also be used by optional packaged route overrides for built-in circuits without modifying the retail source route data.
+For `circuit_10+`, the custom runtime repoints the three descriptors in the disposable `$5902` staging record to compacted records in the `$94000` arena only after the complete IHWP file has decoded and relative links have validated. Optional packaged route overrides for built-in circuits operate on the selected retail circuit's own native record instead of modifying source route data.
 
-The current WHDLoad runtime still leaves the three descriptor lap-guard bytes inherited from the selected retail structural template. This is a known custom-track runtime gap, not the intended long-term contract. Editor v0.113+ authors the values explicitly in `route_settings.bin`; the next dedicated custom-runtime pass must copy those package values into the active descriptors instead of retaining the template bytes. The same pass will apply the explicit v0.114 Pitlane words from the `$70` `race_setup.bin`.
+WHDLoad test 47 then requires and applies `route_settings.bin`: all three descriptor lap-guard bytes are authored explicitly and the adjacent currently unconsumed tail bytes are cleared. Route-descriptor guard inheritance is therefore resolved. The remaining race-level A/B selector inherited from the structural template is `race+$6C.l`, documented separately above.
 
 Custom routes retain each authored route's independent point 0 and explicit boundary record; they do not require the retail shared-boundary byte alias between A/B or B/C.
 
@@ -724,7 +743,8 @@ This superseded the earlier experimental NEG/ADD-13 hypothesis.
 championship events   1..99
 circuit IDs           0..99
 custom race length    2..20 laps
-active race record    $95600..$95681, reused every event
+retail active record  selected circuit's native slot
+custom active record  $5902..$5983 staging record, reused for circuit_10+
 ```
 
-Retail mode remains the original eleven-event game. Custom playlist mode uses the IHPL count and rebuilds one active `$82` record from a pristine retail source/template for every event. This full-record copy deliberately carries fields such as the AI upgrade weights, route polarity and other race-local values forward before any package or future playlist override is applied.
+Retail mode remains the original eleven-event game. In CUSTOM2 playlist mode, retail events use their restored native records while `circuit_10+` still begins from one copied retail structural template at `$5902` before explicit package data is applied. The planned no-inheritance pass removes that final structural-template copy for custom circuits.

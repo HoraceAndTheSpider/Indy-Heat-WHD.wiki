@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This document records a **future cleanup/optimisation milestone** for the Indy Heat WHDLoad slave.
+This document originally recorded a **future cleanup/optimisation milestone** for the Indy Heat WHDLoad slave. The largest planned relocation has now been implemented in **1.3 test 47**.
 
-It is **not an instruction to optimise the current source now**.
+It is retained as the rationale/audit record for that change and for any smaller cleanup which remains after the custom-track no-inheritance pass. It is **not** an instruction to repeat the completed buffer-relocation work.
 
 The editor still has final features to complete and there are outstanding reverse-engineering investigations which may change:
 
@@ -18,75 +18,38 @@ The editor still has final features to complete and there are outstanding revers
 
 The optimisation pass must therefore be carried out **only after those items are substantially complete**. All sizes and addresses in this document are provisional unless explicitly described as established runtime addresses.
 
-## Current accepted runtime position
+## Current runtime position
 
-WHDLoad **1.3 test 43** is the current runtime acceptance point for the championship work.
+Current checked-in source is **WHDLoad 1.3 test 47**. Test 43 remains the broad mixed-championship runtime acceptance point; test 46 fixed repeat-championship restart state and test 47 retains it while adding CPU Choices and the high-memory workspace relocation.
 
-User runtime testing confirmed that test 43 works with:
+The authored race-length policy remains **2–20 laps** and one-lap races remain deliberately unsupported.
 
-- retail circuits selected in a custom playlist;
-- custom circuits;
-- mixtures of retail and custom circuits;
-- changed lap totals;
-- short championships;
-- long championships.
-
-The principal test-35–43 retail-selection issue is therefore considered resolved for the current architecture.
-
-The remaining lap-authoring policy is:
-
-- supported authored race length: **2–20 laps**;
-- one-lap races are deliberately unsupported;
-- the editor should prevent authoring values below 2;
-- imported lap values below 2 should be normalised to 2.
-
-Do not reopen the test-35–43 retail-selection investigation during the memory cleanup unless new runtime evidence contradicts test 43.
+Do not reopen the test-35–43 retail-selection investigation during later size cleanup unless new runtime evidence contradicts the accepted behaviour.
 
 ## Why the Slave is larger than the original 1.21 Slave
 
-The modern slave contains substantially more code than the original 1.21 slave, but a notable part of the file-size increase is also caused by **zero-filled working buffers reserved inside the assembled Slave image**.
+The modern slave contains substantially more code than the original 1.21 slave. Before test 47, a notable additional part of the file-size increase came from **zero-filled working buffers reserved inside the assembled Slave image**.
 
-The current 1.3 source contains several `ds.b`, `ds.w` and `ds.l` reservations which did not exist in the original 1.21 source.
+The pre-test-47 source had large `ds.b`, `ds.w` and `ds.l` reservations for waypoint scratch, playlist/name data, template/circuit maps, region selectors, path/presentation scratch and captured retail templates. Test 47 moved the major CUSTOM2-only members of that set into the fixed `$96000..$97FFF` workspace.
 
-Examples currently include:
-
-- race setup scratch space;
-- preview resource-ID storage;
-- circuit path buffer;
-- presentation scratch buffer;
-- waypoint scratch buffer;
-- inferred route counts;
-- custom playlist filename buffer;
-- playlist file buffer;
-- per-event template map;
-- per-event circuit map;
-- active route start/end/count data;
-- captured retail race-template buffer;
-- regional-map selector.
+Small slave-local state and a few small buffers remain where clarity/lifetime make that appropriate; the old list must not be treated as a current relocation backlog.
 
 The large custom track payloads themselves are already handled differently: addresses such as `$80000`, `$8D000`, `$90000`, `$92000`, `$93000`, `$94000` and `$95000+` are runtime Chip-RAM addresses defined with `EQU`. Those definitions do **not** themselves enlarge the Slave file.
 
 By contrast, `ds.*` reservations inside the source are emitted as storage in the Slave image and appear as long runs of zero bytes in the compiled file.
 
-### Current reference measurement
+### Test-47 reference measurement
 
-From the currently checked-in repository build at the time this note was written:
+The checked-in `whdload/IndyHeat.Slave` at current master after the workspace move measures:
 
-- `IndyHeat.Slave` size: **11,172 bytes**;
-- total zero bytes: approximately **4,996 bytes**;
-- approximately **44.7%** of the file is zero-valued;
-- largest contiguous zero runs observed were approximately:
-  - **2,136 bytes**;
-  - **1,338 bytes**.
+- file size: **8,344 bytes**;
+- zero bytes: **1,474 bytes**;
+- zero proportion: **17.7%**;
+- largest contiguous zero run: **114 bytes**.
 
-These figures are a **reference only**. They are not acceptance criteria and must not be assumed to describe the final test-43-or-later build.
+This supersedes the earlier 11,172-byte / 44.7%-zero reference. The previous multi-kilobyte zero runs are no longer present.
 
-The current source also contains large reservations broadly consistent with those runs, including:
-
-- waypoint scratch: about `$800` bytes;
-- ten captured retail race records: `10 × $82 = $514` bytes;
-- playlist/event maps and selectors;
-- smaller path/name/setup/presentation buffers.
+Test 47 moved the principal CUSTOM2-only work buffers into fixed high Chip RAM, including playlist storage, template/circuit maps, region selector, waypoint scratch, path/presentation/CPU scratch and the ten captured retail race templates. Remaining Slave size is therefore predominantly code/small state rather than accidentally embedded multi-kilobyte workspace.
 
 ## Existing high-Chip runtime arena
 
@@ -103,36 +66,21 @@ $93000  preview
 $94000  route/IHWP arena
 $95000  pits/setup/presentation/name/template/meta
 $95F00  diagnostics
-$96000  current minimum end of active custom arena
+$96000..$97FFF  test-47 CUSTOM2 workspace
+$98000  current minimum end of custom arena/workspace
 ```
 
-Default custom-mode BaseMem extends to `$C0000`.
+Default custom-mode BaseMem extends to `$C0000`. The major workspace move has therefore already been carried out; future architecture work should reuse/repack this documented area only where the final no-inheritance design requires it.
 
-This leaves a substantial currently unused region above the active arena. That makes it reasonable to consider moving **CUSTOM2-only scratch/workspace data** out of the physical Slave image and into high Chip RAM during the later optimisation pass.
+## Completed relocation and remaining optimisation scope
 
-Do **not** assign a final workspace base or fixed sub-layout yet. Remaining editor/runtime investigations may change the required sizes.
-
-## Intended future optimisation
-
-The later cleanup should aim to distinguish three categories of data.
+Test 47 already applied the category/lifetime distinction below to the largest CUSTOM2-only buffers. Retain these rules for any remaining cleanup or for buffers removed/repacked by the no-inheritance pass.
 
 ### 1. Large CUSTOM2-only temporary/workspace buffers
 
-These are prime candidates to move out of the Slave image and into the unused high-Chip area.
+This category was the main target of test 47 and is now substantially complete. Playlist data, event maps, region selector, waypoint/path/presentation/CPU scratch and captured retail templates now use named fixed addresses in `$96000..$97FFF` rather than large `ds.*` blocks embedded in the Slave.
 
-Likely candidates include, subject to the final source audit:
-
-- captured retail race-template buffer;
-- variable-length playlist buffer;
-- playlist template-by-event map;
-- custom circuit-by-event map;
-- regional selector;
-- waypoint/IHWP scratch buffer;
-- circuit path scratch buffer;
-- presentation/setup/name scratch areas;
-- other temporary package-validation or load buffers introduced by final editor/runtime work.
-
-The preferred implementation is for these to become **fixed high-memory addresses or a deliberately designed workspace block**, rather than `ds.*` blocks embedded in the Slave.
+If the no-inheritance pass removes template maps/templates or changes package scratch requirements, repack or delete the affected high-memory slots deliberately; do not move the same data back into the Slave image.
 
 ### 2. Small persistent slave state
 
@@ -167,9 +115,9 @@ The final audit must explicitly classify every proposed moved buffer as:
 
 Only CUSTOM2-only data can safely assume the extended BaseMem area without further design work.
 
-## Mandatory prerequisites before implementation
+## Mandatory prerequisites before any further relocation
 
-Do not begin the memory relocation until the following are true:
+Do not begin any additional workspace relocation or repacking until the following are true:
 
 1. The final planned editor features affecting runtime/package data are substantially complete.
 2. The remaining relevant reverse-engineering investigations are complete enough that no obvious new runtime buffers or sidecars are expected.
@@ -218,19 +166,7 @@ When the optimisation is eventually implemented:
 - preserve alignment where required by word/long access;
 - do not use self-modifying placement tricks merely to save file bytes.
 
-A possible shape is:
-
-```text
-CUSTOM_WORKSPACE_BASE
-    captured retail templates
-    playlist buffer
-    event maps
-    region selector
-    scratch buffers
-CUSTOM_WORKSPACE_END
-```
-
-The actual base and offsets must be chosen from the **final measured arena**, not copied from this example.
+The implemented test-47 workspace already follows this shape at `$96000..$97FFF`. Future changes should edit the documented named `EQU` layout from current source rather than inventing a second workspace.
 
 ## Zero-initialisation
 

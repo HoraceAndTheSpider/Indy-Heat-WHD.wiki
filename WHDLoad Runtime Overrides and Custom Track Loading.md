@@ -1,6 +1,6 @@
 # WHDLoad Runtime Overrides and Custom Track Loading
 
-Updated: 24 September 2026
+Updated: 26 September 2026
 
 This page records the current custom-circuit runtime architecture. Historical experiments are retained only where they explain the present design; unresolved work belongs on [[Further Investigation]].
 
@@ -14,20 +14,13 @@ CUSTOM2=1
 
 Final release line: `1.3`. Development builds use sequential `1.3 test N` identifiers.
 
-Latest runtime-accepted development baseline:
+Current checked-in development baseline:
 
 ```text
-1.3 test 43
+1.3 test 47
 ```
 
-Test 43 was runtime-tested with:
-
-- retail circuits selected in custom playlists;
-- `circuit_10+` custom circuits;
-- mixed retail/custom championships;
-- explicit changed lap totals;
-- short championships;
-- long championships.
+Test 43 remains the broad mixed-championship acceptance point: retail circuits, `circuit_10+`, mixed championships, changed laps and short/long championships were runtime-tested there. Test 46 subsequently fixed championship restart by resetting the custom event index at the native end sentinel. Test 47 retains those fixes, implements current v0.122 circuit/playlist CPU Choices, and moves the largest CUSTOM2-only scratch/index buffers out of the Slave image into high Chip RAM. The CPU Choices path has also passed the user's functional smoke test via the game's CPU Choices control.
 
 The slave requires WHDLoad v20 for `ws_MemConfig` support.
 
@@ -62,70 +55,50 @@ active pointer          A6+$3DD6
 
 Those eleven records remain important source/template data, but CUSTOM2 no longer requires the custom championship to contain exactly eleven events.
 
-Test 43 keeps a slave-owned event index and event count. Each playlist event selects either:
+Test 43 established the slave-owned event index/count model retained by current test 47. Each playlist event selects either:
 
 - the selected retail circuit's own native race-record slot for circuit IDs `0..9`; or
 - the reusable `$5902` staging record for `circuit_10..99`.
 
 The selected live race address is held in `active_race_ptr`.
 
-A native race-start helper at `$6364` originally returned hard-coded `$5902`; `$6350` subsequently wrote that back to `A6+$3DD6`. This caused a playlist-selected retail circuit to display correctly on Gasoline Alley but start the race as Illinois. Test 43 patches that helper so it returns `active_race_ptr` instead.
+A native race-start helper at `$6364` originally returned hard-coded `$5902`; `$6350` subsequently wrote that back to `A6+$3DD6`. This caused a playlist-selected retail circuit to display correctly on Gasoline Alley but start the race as Illinois. Test 43 patched that helper so it returns `active_race_ptr` instead; current test 47 retains the fix.
 
 This was the final major race-selection fault in the test-35..43 variable-playlist work.
 
-## Playlist formats
+## Playlist format
 
-IHPL remains big-endian and count-driven:
-
-```text
-file size = 8 + count * 4
-count     = 1..99
-```
-
-### IHPL v1
+Test 47 consumes the editor v0.122 compact IHPL file directly. The Slave deliberately carries no old v1/v2 compatibility layer.
 
 ```text
-+00.l "IHPL"
-+04.w version = 1
-+06.w count   = 1..99
-+08    count × {
-          physical Track ID.w 1..10
-          laps.w $FFFF = inherit
-       }
++00.l  "IHPL"
++04.b  event count 1..99
++05    variable event records
+
+base event, 2 bytes:
+  +00.b  bits 0..6 = circuit ID 0..99
+          bit 7     = playlist CPU values follow
+  +01.b  laps: 0 = inherit, 2..20 = explicit override
+
+if bit 7 is set, six more bytes follow:
+  +02  Turbos
+  +03  Brakes
+  +04  Tyres
+  +05  Crew
+  +06  MPG
+  +07  Engine
 ```
 
-The established retail eleven-event order is:
+A normal event is therefore two bytes; an event with explicit Playlist CPU Choices is eight bytes. The file must be consumed exactly with no trailing bytes.
 
-```text
-1,6,2,3,4,5,7,8,9,10,6
-```
-
-### IHPL v2
-
-```text
-+00.l "IHPL"
-+04.w version = 2
-+06.w count   = 1..99
-+08    count × {
-          circuit ID.w 0..99
-          laps.w $FFFF = inherit
-       }
-```
-
-Equivalent retail eleven-event v2 order:
-
-```text
-0,5,1,2,3,4,6,7,8,9,5
-```
-
-Circuit IDs:
+Circuit IDs remain:
 
 ```text
 0..9    retail physical circuits
 10..99  custom circuit packages
 ```
 
-For `circuit_10+`, `template.bin` is a big-endian word `0..9` selecting the structural retail template when present. Older packages without it retain the established unique route-count inference for compatibility.
+Current test 47 still resolves a structural retail template for every `circuit_10+`: normally from two-byte `template.bin`, or for older packages by unique A/B/C route-count inference. This is now identified as temporary scaffolding rather than a desirable custom-circuit identity contract; the next no-inheritance pass is intended to remove it.
 
 Malformed/missing custom playlists fail through the explicit custom error path rather than silently continuing with an unintended championship.
 
@@ -149,7 +122,7 @@ over all races
 
 This was runtime-tested as part of successful short and long custom championships.
 
-## Reusable active custom arena
+## Reusable active custom arena and test-47 workspace
 
 The original game owns:
 
@@ -157,7 +130,7 @@ The original game owns:
 $00000..$7FFFF
 ```
 
-The custom-capable default reserves one reusable active-circuit arena above that range:
+The default `$C0000` BaseMem custom path uses one reusable active-circuit arena plus a separate CUSTOM2-only workspace:
 
 | Address | Purpose |
 | --- | --- |
@@ -166,21 +139,19 @@ The custom-capable default reserves one reusable active-circuit arena above that
 | `$90000` | surface |
 | `$92000` | recovery |
 | `$93000` | preview source |
-| `$94000` | IHWP / compact runtime routes |
+| `$94000` | IHWP / decoded runtime routes |
 | `$95000` | four-pit block |
 | `$95100` | race setup |
 | `$95200` | presentation |
 | `$95300` | name |
-| `$95400` | template |
+| `$95400` | current template scratch |
 | `$95500` | four private resource-directory entries |
 | `$95F00` | diagnostics |
-| `$96000` | current exclusive minimum end of active custom arena |
+| `$96000..$97FFF` | CUSTOM2 scratch/index workspace |
 
-Every `circuit_10+` event overwrites these same slots. There is no permanent custom arena per championship event.
+Test 47 moved route-settings scratch, preview IDs, path building, presentation/CPU scratch, region selectors, playlist name/data, waypoint scratch, event maps and the ten captured retail `$82` templates into `$96000..$97FFF`. The custom-mode minimum currently extends through `$98000`.
 
-The remaining `$96000..$BFFFF` is reserve space within the default `$C0000` allocation.
-
-A later memory/file-size optimisation is deliberately deferred until the editor and remaining runtime investigations are complete. The current Slave contains sizeable `ds.*` scratch buffers which become zero-filled bytes in the compiled Slave even though large track payloads already use high Chip RAM. See the separate deferred optimisation brief before attempting that cleanup.
+Every `circuit_10+` event still overwrites the same active slots; there is no permanent arena per championship event. Moving the large work buffers removed the previous multi-kilobyte zero-filled regions from the Slave image.
 
 ## Retail versus custom active race records
 
@@ -200,15 +171,18 @@ Retail resource pointers are therefore not transplanted to a different race reco
 
 ### Custom circuit IDs `10..99`
 
-A custom event:
+A test-47 custom event still:
 
-1. copies its selected retail structural template to the reusable `$5902` staging record;
-2. sets `active_race_ptr = $5902`;
-3. applies custom setup/presentation;
-4. installs high-memory graphical resources, routes and pits;
-5. runs from that disposable custom staging record.
+1. resolves a retail structural template `0..9`;
+2. copies that complete `$82` retail record to the reusable `$5902` staging record;
+3. sets `active_race_ptr = $5902`;
+4. overwrites routes, route guards, race setup/Pitlane fields, presentation, optional circuit CPU values, custom graphical resource pointers and pits;
+5. applies playlist lap/CPU overrides last;
+6. runs from that disposable custom staging record.
 
-This split retained the previously proven custom-first path while avoiding the retail resource-pointer transplant that produced failures in tests 35–40.
+This remains functional but is no longer the desired final architecture. Most meaningful fields are already explicit, so the copied retail record now leaves only a small number of dependencies rather than defining the custom circuit. The important remaining semantic inheritance is `race+$6C.l` (Route A/B Y-sign polarity); the MiniMap `race+$46` descriptor is also still inherited as an implementation convenience even though its semantics are now fully generic.
+
+The next no-inheritance pass should create a clean custom `$82` staging record from explicit package/runtime data instead of copying any retail race record.
 
 ## Protected retail load/free entries
 
@@ -249,6 +223,8 @@ For active `circuit_10+`:
 
 No `circuit_10+` background/foreground/surface/recovery payload is written into a transient retail allocator/decompression destination.
 
+The remaining template coupling here is unnecessary: test 47 still takes the selected retail template's four resource-directory entries, uses their decompressed lengths for validation, copies all four 22-byte entries to `$95500`, and then replaces only the runtime pointers. The custom package sizes are already known independently (`$C800` background, `$2800/$2804` foreground, `$1180` surface, `$0460` recovery), and the custom load/free wrappers recognise fixed high-memory pointers. A future independent path can therefore construct the private entries directly rather than copying retail resource metadata.
+
 ### Historical allocator fault
 
 Earlier deferred-replacement work produced a repeatable allocator/free-list fault at:
@@ -267,23 +243,32 @@ was found literally in a custom `background.bin`, proving that the replacement p
 
 That led to the fixed high-memory architecture. Do not return to the old deferred `$75A90/$75AE8` or `$7E000` schemes unless new runtime evidence directly contradicts the current accepted architecture.
 
-## MiniMap
+## MiniMap / `race+$46` descriptor
 
-`preview.bin` loads permanently for the active custom event at:
+`preview.bin` loads permanently for the active custom event at `$93000`.
+
+The generic 12-byte BOB-bank descriptor referenced by `race+$46.l` is now understood:
 
 ```text
-$93000
++$00.l  runtime converted-object-array pointer
++$04.w  object count
++$06.l  resource-entry+2 pointer
++$0A.w  conversion flags
 ```
 
-The established post-decrunch hook around `$4440` remains the presentation conversion point. Immediately before the game converts the retail raw preview into its object, the Slave copies the high-memory custom preview into the temporary raw preview buffer.
+Every retail circuit preview uses `count=1` and `flags=$0000`. Descriptor flag `$0200`, used by some other graphic banks, builds an auxiliary mask for source palette indices `4..7` and ORs that mask into the fifth display bitplane so those pixels render as `20..23`. Circuit previews do not use that feature.
 
-The package file is not reopened at the conversion hook.
+Test 47 still inherits a retail preview descriptor and uses the established post-decrunch hook around `$4440`: the game first loads/decompresses the retail preview, then the Slave copies the already-resident custom `$93000` `preview.bin` over the temporary retail raw buffer immediately before object conversion.
 
-## Custom circuit identity and presentation
+That works, but the retail preview load is now identifiable as unnecessary overhead. Because the descriptor has no circuit-specific semantics beyond its resource pointer, the no-inheritance path can construct a private descriptor with `count=1`, `flags=0` and a private resource entry pointing directly at `$93000`, avoiding the throw-away retail preview load. See [[Race Presentation and Graphics Resources#Generic BOB-bank loader descriptor]].
 
-A custom circuit remains distinct from the retail template used to host its structure.
+## Custom circuit identity and structural-host status
 
-`preview.bin`, `name.bin`, presentation data and the four track resources describe the actual selected custom circuit rather than silently substituting the host retail circuit.
+Conceptually, `circuit_15` is Circuit 15. It is not “modified Illinois”, “Illinois-shaped” or a child of whichever retail circuit happened to seed the editor.
+
+Current test 47 has not fully reached that architecture. `template.bin`, `infer_custom_template` and the per-event template map still choose a retail structural record which is copied to `$5902`. The editor also retains an internal `hostIndex` while materialising a custom package. These are implementation mechanisms, not the intended circuit identity.
+
+Most meaningful custom data is already explicit: four track resources, preview, routes, route guards, race/Pitlane setup, presentation, name and CPU Choices. The remaining no-inheritance work is therefore implementation-focused rather than broad reverse engineering.
 
 ## Routes
 
@@ -308,30 +293,22 @@ The file loads at `$94000`, is decoded/compacted and relative links are validate
 
 Current custom routes retain each route's independent point 0 and explicit boundary. No retail shared-boundary byte alias is required between A/B or B/C.
 
-The current test-43 Slave still leaves the three route-descriptor lap guards inherited from the selected retail template. Their semantic purpose is now settled and editor v0.113+ carries explicit replacements in `route_settings.bin`; applying those values is part of the next dedicated custom-runtime update.
+For `circuit_10+`, test 47 now requires `route_settings.bin` and applies all three A/B/C minimum-previous-sequence lap guards after custom routes are installed. It also clears the adjacent currently unconsumed descriptor-tail bytes, so those values no longer inherit from the retail structural template.
 
-## Pits, race setup, presentation and name
+## Pits, race setup, presentation, name and CPU Choices
 
-The four `$16`-byte pit records occupy `$58` bytes at:
+The four `$16`-byte pit records occupy `$58` bytes at `$95000`; `race+$32.l` is repointed there for `circuit_10+`.
 
-```text
-$95000
-```
-
-The active custom race pit pointer is repointed there.
-
-Additional active package data is staged at:
+Current staging includes:
 
 ```text
-$95100  race_setup
-$95200  presentation
-$95300  name
-$95400  template
+$95100  race_setup.bin
+$95200  presentation.bin
+$95300  name.bin
+$95400  current template scratch
 ```
 
-### Editor v0.114 `$70` race setup / current Slave pending
-
-Editor v0.114 now exports an explicit `$70` `race_setup.bin`:
+Test 47 consumes the current editor `$70` `race_setup.bin`:
 
 ```text
 +00..+01  race+$28.w laps
@@ -344,20 +321,19 @@ Editor v0.114 now exports an explicit `$70` `race_setup.bin`:
 +6E..+6F  race+$60.w Pit approach Y
 ```
 
-The Pitlane field set is settled. The pickup region is 30 screen pixels high; after approach acquisition, final service commitment also uses fixed runtime state/timer logic, normally requires the live forward-speed value below `$0100`, and requires fewer than 3 integer world-X units from the selected pit service X. Those checks are engine behaviour and do not require more race setup fields.
+The four appended Pitlane controls and the `route_settings.bin` guards are therefore already live runtime data.
 
-The current test-43 Slave predates v0.114. It still consumes the old `$68` content and therefore does not yet apply the appended Pitlane words. This is a runtime implementation gap, not an open data-structure question.
-
-The next dedicated custom-runtime task should update the Slave to the **current** editor package contract and apply both:
+Editor v0.122 also exports `cpu_choices.bin` as six bytes in the established order:
 
 ```text
-route_settings.bin   three A/B/C minimum-previous-sequence lap guards
-race_setup.bin $70   four explicit Pitlane controls
+Turbos, Brakes, Tyres, Crew, MPG, Engine
 ```
 
-Do not add a `$68`-versus-`$70` compatibility branch to the Slave merely for unreleased development packages. The editor can import an old `$68` ZIP, fill the missing controls and re-export the current `$70` representation before runtime use.
+Test 47 expands those bytes into `race+$50..+$5A`. A Playlist CPU override, when present, is applied last and replaces all six values for that event. The look-forward event activation is intentional so Gasoline Alley reads the upcoming race's profile.
 
-The established package members are therefore:
+Current test 47 still treats `name.bin` and `cpu_choices.bin` as optional and inherits the copied template value if either file is absent. `template.bin` is also optional because unique route-count inference remains as a legacy fallback. Current editor exports include all three, so the planned no-inheritance contract can make modern `circuit_10+` packages strict instead of retaining silent template fallback.
+
+The current v0.122 custom ZIP is:
 
 ```text
 background.bin
@@ -366,20 +342,21 @@ surface.bin
 recovery.bin
 preview.bin
 waypoints.bin
-route_settings.bin  current editor authoring sidecar
-race_setup.bin      current editor export = $70
+route_settings.bin
+race_setup.bin      $70
 presentation.bin
-name.bin            optional
-template.bin        emitted by current editor
+name.bin
+cpu_choices.bin     six bytes
+template.bin        current structural-host metadata
 ```
 
-The long-term custom-track rule remains that semantically meaningful custom data should come from the package rather than be silently inherited from the retail structural host.
+The proposed next package revision appends explicit `race+$6C.l` to `race_setup.bin` (`$70 -> $74`) and removes `template.bin` from the runtime contract. Once that editor revision exists, current custom circuits should be opened/re-exported before testing the independent Slave path; no unreleased `$70` compatibility branch is required in the new custom runtime.
 
 ## Mandatory custom loading
 
-A selected custom circuit is all-or-nothing.
+A selected custom circuit is intended to be all-or-nothing. Test 47 already fails explicit resource/template/route/pit installation errors, but optional `name.bin`, optional `cpu_choices.bin` and legacy template inference still permit some copied-template values to survive.
 
-Resource/template/route/pit installation failures use an explicit WHDLoad error path rather than continuing with copied retail/template data.
+The next no-inheritance contract should require every current editor-produced custom runtime member except `template.bin`; missing or malformed modern custom data should fail clearly rather than silently becoming partly retail.
 
 Current diagnostic failure classes include:
 
@@ -391,29 +368,20 @@ Current diagnostic failure classes include:
 5  playlist
 ```
 
-A retail/template record may be the explicit structural host, but a runtime-selected custom circuit must materialise its own mandatory custom assets.
+The planned final rule is stronger: a runtime-selected `circuit_10+` must materialise all of its own meaningful data and must not require a retail structural parent.
 
 ## Lap override and extended lap states
 
 Playlist lap override is applied last.
 
-For a custom event:
+For the current compact IHPL event byte:
 
 ```text
-$FFFF  inherit package-authored race_setup lap total
+0      inherit package-authored race_setup lap total
+2..20  explicit playlist override
 ```
 
-Test 43 retains the earlier internal maximum of 20 laps. The current editor authoring policy, from v0.112, is deliberately:
-
-```text
-2..20 laps
-```
-
-One-lap races are not a project objective.
-
-Editor v0.112 prevents authoring a one-lap race and normalises imported lap values below 2 to 2.
-
-Important implementation detail: test 43 itself still contains legacy validation paths capable of accepting a value of 1. Do not spend time making one-lap gameplay work. If the Slave's playlist validation is next touched for another reason, it is reasonable to harden that minimum to the project policy of 2.
+Test 47 validates the project policy directly: explicit playlist laps below 2 or above 20 are rejected. One-lap races are deliberately not a project target.
 
 Custom mode retains current-lap presentation through 20 laps. To avoid collision with retail live-lap states 13/14, exact `CUSTOM2=1` mode relocates those special states to:
 
@@ -424,20 +392,22 @@ Custom mode retains current-lap presentation through 20 laps. To avoid collision
 
 The shared timer/current-lap renderer at `$6B02` remains untouched.
 
-## AI upgrade-choice weights
+## AI upgrade-choice weights / CPU Choices
 
-The six `race+$50..+$5A` words are established AI upgrade-selection weights. They are not prices. Their source-proven order is:
+The six `race+$50..+$5A` words are established deterministic CPU upgrade-selection weights, in order:
 
 ```text
-race+$50.w  Turbos
-race+$52.w  Brakes
-race+$54.w  Tyres
-race+$56.w  Crew
-race+$58.w  MPG
-race+$5A.w  Engine
+Turbos, Brakes, Tyres, Crew, MPG, Engine
 ```
 
-They are currently inherited as part of the selected retail/native race template and are not carried in IHPL v1/v2. The ordering is now settled, so the planned follow-up can extend the championship playlist/editor/runtime to author these six per-event AI shop weights explicitly.
+Editor v0.122 and WHDLoad test 47 implement both levels of authoring:
+
+- circuit default: six-byte `cpu_choices.bin`;
+- event override: compact IHPL bit 7 plus six bytes.
+
+The custom event is activated/looked-forward before Gasoline Alley automatic purchasing, so the upcoming race's values are available at the correct time. Circuit values are prepared first; Playlist values override all six together when present.
+
+See [[Race, Car and Pit Runtime Structures#AI upgrade-choice weighting table]] for chooser behaviour, retail values and the recommended `0..255` authoring range.
 
 ## Current runtime contract
 
@@ -445,13 +415,27 @@ They are currently inherited as part of the selected retail/native race template
 CUSTOM2=1 custom mode
 circuit IDs 0..99
 playlist count 1..99
+compact variable IHPL events: 2 bytes, or 8 with Playlist CPU values
 retail and custom circuits may be mixed
 one reusable active custom arena for circuit_10+
+CUSTOM2 workspace at $96000..$97FFF
 retail circuits use their own restored native race slots
+custom circuits still copy one selected retail structural template to $5902
+route_settings.bin and full $70 race_setup.bin consumed for circuit_10+
+circuit cpu_choices.bin + optional per-event Playlist CPU override
 authoring policy 2..20 laps
-mandatory custom assets: no silent fallback
 championship completion and average MPH use playlist count
 ```
+
+Known remaining template dependencies for `circuit_10+` are now narrow:
+
+- `race+$6C.l` Route A/B Y-sign polarity is still semantically inherited;
+- `race+$46` preview descriptor is inherited, although its semantics are generic and now resolved;
+- four private resource-directory entries are copied from the retail template before their runtime pointers are replaced;
+- missing `name.bin` / `cpu_choices.bin` still inherit copied-template values;
+- `template.bin` / route-count inference and the per-event template map still exist.
+
+These are the target of the next systematic no-inheritance pass.
 
 ## Boundary between editor and Slave
 
@@ -461,19 +445,16 @@ The WHDLoad patch should not reproduce editor-only heuristics such as Auto Foreg
 
 IHBR/Brush Manager metadata is editor-only authoring information. The Amiga runtime consumes the resulting circuit assets, not the brush catalogue.
 
-## Deferred Slave memory/file-size cleanup
+## Remaining Slave/runtime cleanup after test 47
 
-The current development Slave is significantly larger than the original 1.21 Slave partly because several large `ds.b/ds.w/ds.l` work buffers are emitted as zero-filled bytes inside the Slave image.
+Test 47 completed the largest planned file-size optimisation: the major CUSTOM2-only `ds.*` work buffers were moved into `$96000..$97FFF`. The checked-in `IndyHeat.Slave` at current master is **8,344 bytes**, contains **1,474 zero bytes (17.7%)**, and its largest zero run is only **114 bytes**. The previous multi-kilobyte zero runs are gone.
 
-Large actual circuit payloads already use the high-memory arena, but scratch structures such as playlist storage, event maps, waypoint scratch and captured retail templates still occupy physical Slave-file space.
+Do not repeat that relocation work merely because the original 1.21 Slave was smaller. Further cleanup should follow the final no-inheritance architecture and focus only on real runtime simplifications. Current candidates identified during the template audit are:
 
-A separate deferred implementation brief records the intended cleanup.
+- stop loading `race_setup.bin` twice for each custom activation; consume pits from the already-loaded `$95100` copy;
+- remove the initial waypoint load/validation done solely for template inference once `template.bin`/host inference is removed;
+- stop loading/decompressing a retail preview before replacing it with already-resident custom `preview.bin`;
+- construct custom resource entries directly instead of copying 88 bytes of retail resource metadata;
+- remove template scratch/map/state which becomes unnecessary when a custom record is built independently.
 
-Do not perform that relocation yet. Complete the remaining editor features and race/pit investigations first, then:
-
-1. re-audit final buffer sizes;
-2. re-audit free high-memory space;
-3. classify each buffer by lifetime/mode;
-4. move only suitable CUSTOM2-only workspace;
-5. explicitly initialise any moved buffer that previously relied on zero-filled `ds.*` storage;
-6. runtime-regress retail low-memory mode and mixed custom championships.
+These are implementation optimisations with a clear functional reason, not a request for another broad memory audit. Re-measure the compiled Slave after the no-inheritance pass before deciding whether any further size work is worthwhile.

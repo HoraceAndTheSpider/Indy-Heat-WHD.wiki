@@ -1,8 +1,8 @@
 # Editor and Track Package Workflow
 
-Updated: 25 September 2026
+Updated: 26 September 2026
 
-Current development editor deliverable: **v0.113**.
+Current development editor deliverable: **v0.122**.
 
 The v0.101 module split remains the ownership baseline; later versions continue the same modular approach rather than moving unrelated functionality back into `brush-library.js`.
 
@@ -10,12 +10,12 @@ The v0.101 module split remains the ownership baseline; later versions continue 
 
 The HTML5 editor is the authoring tool for Indy Heat circuit data and presentation assets. It can work from retail `Disk.1`, imported circuit packages and custom circuit slots.
 
-Custom-circuit data remains independent of its retail host/template identity: selecting, switching or comparing a custom circuit must materialise that circuit's own data rather than silently exposing the host retail circuit.
+The design target is full custom-circuit independence: selecting, switching or comparing a custom circuit must materialise that circuit's own authored data rather than silently exposing a retail host. Current v0.122/test-47 still retains a narrow structural-host implementation dependency, documented below, which is scheduled for removal.
 
 The editor has three top-level workspaces:
 
 - **Circuit Editor** — Backdrop, Foreground, Surface, Waypoints, Recovery, Race, MiniMap/GeoMap and package data.
-- **Playlist Editor** — IHPL championship authoring, circuit IDs `0..99`, **1..99 championship events**, and per-race lap override **2..20** or inherit.
+- **Playlist Editor** — compact IHPL championship authoring, circuit IDs `0..99`, **1..99 championship events**, per-race lap override **2..20** or inherit, and Circuit/Playlist CPU Choices.
 - **Brush Manager** — catalogue/metadata management for `.ihbrush` files.
 
 ## Current module ownership
@@ -29,7 +29,8 @@ The modular cleanup deliberately stops `brush-library.js` becoming a general edi
 - `app/layer-editor.js` — normal Foreground/Surface drawing.
 - `app/app.js` and `app/waypoint-actions.js` — waypoint display/editing and route actions.
 - `app/recovery-editor.js` — recovery arrows.
-- `app/race-setup.js` — race setup/pit objects and compact setup authoring.
+- `app/race-setup.js` — race setup/pit objects, compact setup authoring and package sidecars.
+- `app/cpu-choices.js` — circuit CPU Choices authoring and circuit-value lookup for the Playlist Editor.
 - `app/indyheat_race_graphics.js` — retail BOB/graphics decoding.
 - `app/race-graphics-inspector.js` — development retail graphics/animation inspector UI.
 - `app/circuit-package.js` — MiniMap/Map and circuit package import/export.
@@ -44,14 +45,14 @@ There must be one authoritative application version.
 Current delivered version:
 
 ```text
-0.113
+0.122
 ```
 
 `index.html` owns the application identity/version and cache-busters for changed modules must be updated with the release.
 
 Do not leave stale competing version strings in other modules.
 
-Versions continue as `v0.113`, `v0.114`, etc. Do not jump to v1.0 until the user explicitly declares a release candidate/release.
+Versions continue by one increment (`v0.122`, `v0.123`, etc.). Do not jump to v1.0 until the user explicitly declares a release candidate/release.
 
 ## Retail graphics inspector status
 
@@ -68,7 +69,11 @@ Correct labels in place if needed; do not redo the resource-location investigati
 
 ## Circuit selection and comparison
 
-Custom circuit selector options may reuse a retail host numeric value. Code must use custom package/circuit identity rather than treating the `<select>` numeric value as globally unique.
+A custom circuit's logical identity is its `circuit_10..99` number and package data. It is not conceptually “modified Illinois” or the child of another retail circuit.
+
+The current editor implementation nevertheless uses an internal `hostIndex` / retail record as a temporary workspace so existing Backdrop/resource/race/waypoint editing machinery can materialise a custom package. Current v0.122 packages also still emit `template.bin` because WHDLoad test 47 uses the same structural-host concept. Treat this as implementation scaffolding, not circuit identity.
+
+Code must therefore use custom package/circuit identity rather than treating the `<select>` numeric host value as globally unique. The planned no-inheritance pass removes `template.bin` from the runtime/package contract; the editor may retain an internal disposable host workspace temporarily, but it should no longer be user-facing custom metadata.
 
 The A/B comparison controls beneath the circuit selector remember two circuit identities:
 
@@ -228,13 +233,13 @@ IHRS v1, $0C bytes
 
 Existing packages without `route_settings.bin` import as explicit `0/0/0`. `waypoints.bin` remains IHWP v1, so this authoring addition does not disturb the proven custom-route payload format.
 
-The current WHDLoad slave does not yet consume `route_settings.bin`. Runtime application is intentionally deferred to the later systematic custom-track **no-inheritance** pass; the editor/package data is already explicit so that pass will not need to invent authoring semantics.
+WHDLoad `1.3 test 47` now requires and applies `route_settings.bin` for `circuit_10+`. The editor/package values and runtime descriptors are therefore explicit rather than inherited.
 
 ## Race authoring and lap policy
 
 The Race editor owns current compact `race_setup.bin` fields and presentation/HUD authoring.
 
-As of v0.114:
+As of v0.122:
 
 ```text
 authored race laps = 2..20
@@ -246,76 +251,65 @@ Imported `race_setup.bin` lap values below 2 are normalised to 2 by the editor.
 
 One-lap races are deliberately not a project target.
 
-Editor v0.114 expands `race_setup.bin` to `$70` and explicitly carries the four proved race-level Pitlane controls as described below. Older `$68` development packages remain editor-importable and are upgraded on the next export.
+Current v0.122 export remains `$70` and explicitly carries the four proved race-level Pitlane controls. WHDLoad test 47 consumes all `$70` bytes. Older `$68` development packages remain editor-importable and are upgraded on export.
 
 ## Playlist Editor
 
-IHPL v2 remains the current editor export format.
+Editor v0.122 exports the compact current IHPL representation consumed directly by WHDLoad test 47. The Slave deliberately carries no old playlist-version compatibility layer.
 
-### Championship length
-
-The runtime-proven CUSTOM2 championship range is:
+### Championship length and circuit IDs
 
 ```text
-1..99 events
+championship events  1..99
+circuit IDs          0..9 retail, 10..99 custom
 ```
 
-The Playlist Editor exposes that complete range.
+Changing championship length adds/removes rows. Added rows continue the established retail championship sequence until individually edited.
 
-Changing the championship-length control adds/removes rows. Added rows continue the established retail championship sequence until individually edited.
-
-### Circuit IDs
+### Current compact IHPL layout
 
 ```text
-0..9    retail circuits
-10..99  custom circuit packages
++00.l  "IHPL"
++04.b  event count 1..99
++05    variable event records
+
+normal event, 2 bytes:
+  +00.b  circuit ID 0..99
+  +01.b  laps: 0 = inherit, 2..20 = override
+
+playlist-CPU event, 8 bytes:
+  +00.b  bit 7 set | circuit ID 0..99
+  +01.b  laps: 0 = inherit, 2..20 = override
+  +02.b  Turbos
+  +03.b  Brakes
+  +04.b  Tyres
+  +05.b  Crew
+  +06.b  MPG
+  +07.b  Engine
 ```
 
-### Lap override
+The editor re-parses completed output before download as a self-check.
 
-Each event supports:
+### CPU Choices
+
+Each race row has a CPU Choices source selector adjacent to the lap control:
 
 ```text
-inherit
-2..20
+Circuit   use that circuit's six CPU weights
+Playlist  store six event-specific byte values in the playlist
 ```
 
-Editor v0.112 normalises imported lap overrides below 2 to 2.
-
-The exported v2 file remains:
+Selecting Playlist exposes six `0..255` sliders in the established family order:
 
 ```text
-+00.l "IHPL"
-+04.w version = 2
-+06.w count   = 1..99
-+08    count × {
-          circuit ID.w
-          laps.w
-       }
+Turbos, Brakes, Tyres, Crew, MPG, Engine
 ```
 
-The editor re-parses its completed output before download as a self-check.
-
-### Planned AI shop-weight extension
-
-The six `race+$50..+$5A` words are established AI upgrade-choice weights, with the source-proven family order:
-
-```text
-+$50  Turbos
-+$52  Brakes
-+$54  Tyres
-+$56  Crew
-+$58  MPG
-+$5A  Engine
-```
-
-The Playlist Editor is planned to gain per-event AI shop weighting/bonus controls using those names. No such controls are implemented yet.
-
-Do not silently change IHPL v2's four-byte event layout. Preserve v1/v2 import compatibility and introduce any expanded playlist representation explicitly/versionedly once the final data requirement is known.
+For custom circuits, v0.122 exports the circuit defaults as six-byte `cpu_choices.bin`. Test 47 first prepares the circuit/template record, applies `cpu_choices.bin` where present, then applies a Playlist override last when bit 7 is set. The event-transition look-forward is intentional: Gasoline Alley sees the upcoming event's values before its CPU purchase pass.
 
 ## Race / Pitlane editor
 
-Editor v0.114 incorporates Pitlane authoring into **Race / Pitlane** mode. The race-level controls are:
+Editor v0.122 retains Pitlane authoring in **Race / Pitlane** mode. The race-level controls are:
 
 ```text
 race+$2C.w  Pickup centre X
@@ -341,7 +335,7 @@ The four existing `$16` pit records remain editable:
 
 The editor deliberately does **not** expose the later fixed commitment rules as circuit settings. The game normally requires a live speed value below `$0100` and fewer than 3 integer world-X units from the car's selected service X, together with its internal pit state/timer gates. Those are engine rules, not additional race-record fields.
 
-### `race_setup.bin` v0.114 layout
+### Current `race_setup.bin` layout
 
 Current export is always `$70` bytes:
 
@@ -355,7 +349,28 @@ Current export is always `$70` bytes:
 
 Older `$68` ZIPs may still be opened in the editor. Because they contain no Pitlane words, the four controls are seeded from the inferred template during migration; re-export writes the displayed values explicitly into the current `$70` format. This import convenience does not require a corresponding WHDLoad legacy path.
 
-The current WHDLoad test-43 Slave has not yet been updated to consume the appended words. Applying them, together with `route_settings.bin`, is the next separate runtime task.
+WHDLoad test 47 consumes the appended Pitlane words and `route_settings.bin`.
+
+One meaningful race-level value is still inherited by `circuit_10+`: `race+$6C.l`, the Route A/B Y-sign polarity selector. The planned editor/package change is to expose this as a semantic two-choice route-side control and append the longword to `race_setup.bin`, producing a `$74` current package. Existing `$70` packages should use their current host value once as a migration default and then be re-exported explicitly.
+
+### Current v0.122 custom ZIP members
+
+```text
+background.bin
+foreground.bin
+surface.bin
+recovery.bin
+preview.bin
+waypoints.bin
+route_settings.bin
+race_setup.bin      $70
+presentation.bin
+name.bin
+cpu_choices.bin     six bytes
+template.bin        current structural-host metadata; planned for removal
+```
+
+The next no-inheritance package revision is expected to make the circuit's meaningful runtime data fully explicit and remove `template.bin` from the runtime contract. `preview.bin` remains the actual MiniMap artwork; its generic `$46` loader descriptor can be synthesised by the Slave and needs no editor control.
 
 ## Special Functions
 
@@ -378,6 +393,6 @@ Their metadata/selection groundwork exists; procedural drawing behaviour remains
 
 ## Deferred runtime-memory optimisation
 
-The WHDLoad Slave currently contains avoidable zero-filled `ds.*` workspace. A later cleanup will move suitable CUSTOM2-only scratch data into the already allocated extended Chip RAM.
+WHDLoad test 47 has already moved the largest CUSTOM2-only playlist/template/waypoint/path/presentation scratch buffers into `$96000..$97FFF`, reducing the checked-in Slave to 8,344 bytes with no multi-kilobyte zero runs. Any further size cleanup should be re-measured from the final no-inheritance architecture rather than repeating the old buffer-relocation work.
 
 Do not perform that optimisation yet. Pitlane/package and playlist shop-weight work may alter final buffer sizes. Use the separate deferred memory optimisation brief after those features/investigations settle.

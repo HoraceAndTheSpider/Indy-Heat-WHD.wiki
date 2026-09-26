@@ -1,6 +1,6 @@
 # Further Investigation
 
-Updated: 25 September 2026
+Updated: 26 September 2026
 
 This is the single Wiki page for unresolved work. Settled findings must be moved to the relevant subject/data page and removed from here. Do not create additional “research backlog”, “unknowns”, “future investigation” or equivalent Wiki pages.
 
@@ -17,20 +17,38 @@ Remaining questions are narrow:
 
 Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame-family ranges, the settled `pit+$14` Pit Side selector, or the confirmed female-driver `+$1B` lookup.
 
-## Deferred custom-track no-inheritance runtime pass
+## Custom-track full-independence implementation
 
-Project rule: a custom circuit should ultimately supply its own semantically meaningful data rather than depend on values inherited from the retail structural host.
+The semantic investigation needed for this pass is now substantially settled. Project rule remains:
 
-Editor v0.113+ authors the three proved route lap-guard values explicitly in `route_settings.bin` (`IHRS` v1). Editor v0.114 also exports the four proved race-level Pitlane controls explicitly in the appended `$68..+$6F` words of the current `$70` `race_setup.bin`.
+> `circuit_15` is Circuit 15; it should not need to remain “modified Illinois” or retain a retail parent/template at runtime.
 
-The current WHDLoad test-43 runtime does not yet consume either addition. The next dedicated runtime task should therefore apply both together:
+WHDLoad test 47 has already removed several earlier inheritances:
 
-- copy the three authored lap guards from `route_settings.bin` into the active A/B/C route descriptors;
-- consume the current `$70` `race_setup.bin` and copy the authored pit-pickup centre X, pickup top Y, pickup half-width and Pit approach Y into the active race record;
-- do not add a legacy `$68` runtime branch merely for development packages: old ZIPs can be opened by the editor and re-exported in the current format first;
-- continue the broader rule that a custom track should not depend on semantically meaningful values inherited from its retail structural host.
+- `route_settings.bin` is mandatory/applied for `circuit_10+`; the three route lap guards are explicit and adjacent unused tail bytes are cleared;
+- the complete `$70` `race_setup.bin` is consumed, including all four explicit Pitlane controls;
+- six-byte `cpu_choices.bin` and per-event Playlist CPU Choices are implemented;
+- the largest CUSTOM2 workspace buffers have moved into `$96000..$97FFF`.
 
-This is implementation work, not further semantic investigation: the lap-guard and Pitlane field meanings are settled on [[Race, Car and Pit Runtime Structures]].
+Two key template-linked race areas were reviewed on 26 September:
+
+1. **`race+$6C.l` Route A/B Y-sign polarity** — this is still a genuine semantic inheritance in test 47 and must become explicit custom package data. Planned editor representation is a semantic two-choice A/B Y-side assignment; planned package format is `$74` `race_setup.bin` with `+$70..+$73 = race+$6C.l`.
+2. **`race+$46.l` MiniMap descriptor** — investigation is now closed. It is a generic BOB-bank descriptor, not track geometry. All circuit previews use `count=1`, `flags=0`; its only circuit-specific input is the preview resource pointer. Generic flag `$0200` creates a mask for source indices `4..7` and ORs it into the fifth display bitplane, but previews do not use that flag. A custom descriptor can therefore be synthesised without any retail template.
+
+The next implementation pass should then:
+
+- update the editor to author `race+$6C.l` explicitly and re-export active custom circuits;
+- build/clear one disposable custom `$82` race record rather than copying a retail `$82` template;
+- construct private custom resource entries from the known package size contract rather than copying retail entries;
+- construct a private MiniMap descriptor/resource entry pointing at `$93000` and remove the throw-away retail preview load;
+- remove `template.bin`, route-count template inference, template scratch/map/state from the `circuit_10+` runtime contract;
+- make current editor-produced custom members strict: background, foreground, surface, recovery, preview, waypoints, route settings, race setup, presentation, name and CPU choices must all be present/valid;
+- consume the already-loaded `$95100` race setup for pits instead of reopening the same file;
+- remove the initial waypoint load/validation whose only purpose is template inference.
+
+The editor may temporarily retain an internal retail `hostIndex` as a workspace mechanism while existing editing modules still operate on retail-shaped records. That must not be treated as custom-circuit identity or exported runtime parent metadata once the new package/runtime contract is active.
+
+This is now a contained implementation task, not an invitation to reopen settled Disk.1/resource/decompression research.
 
 ## Runtime-test the experimental per-route sequence squash
 
@@ -42,24 +60,11 @@ Required acceptance test: export a circuit with the experimental mode enabled an
 
 ## WHDLoad 1.3 release validation
 
-### Settled milestone: test 43
+### Current milestone: test 47 on the test-43 accepted base
 
-`1.3 test 43` is the current runtime-accepted championship baseline.
+Test 43 remains the broad runtime-accepted championship baseline: retail/custom/mixed circuits, changed laps and short/long championships were exercised there. Test 46 fixed repeated-championship restart state. Current checked-in test 47 retains those fixes, adds v0.122 circuit/Playlist CPU Choices, and moves the largest CUSTOM2 workspace out of the Slave image; the CPU Choices path has passed a functional user smoke test.
 
-User testing successfully covered combinations of:
-
-- retail circuits;
-- custom circuits;
-- mixed retail/custom championships;
-- changed lap totals;
-- short championships;
-- long championships.
-
-Test 43 also resolves the retail race-start reset where the native `$6364` helper forced the live race pointer back to `$5902`/Illinois after playlist selection.
-
-Variable championship length and the championship average-MPH divisor are therefore no longer open investigations.
-
-Do not reopen the test-35..43 retail-selection path unless new runtime evidence contradicts this acceptance result.
+Do not reopen the test-35..43 retail-selection path unless new runtime evidence contradicts it. The next regression should focus on the no-inheritance changes rather than replaying settled selection research.
 
 ### Remaining release regression
 
@@ -70,37 +75,13 @@ Before declaring WHDLoad 1.3 complete, still perform a consolidated regression a
 - custom → custom, custom → retail and retail → custom transitions;
 - all four main graphical resources changing between events;
 - MiniMap, circuit name, regional map, race setup, pits and routes together;
-- new Pitlane fields/package compatibility;
-- new AI shop-weight playlist behaviour;
+- explicit `$74` race setup / Route A-B polarity after that editor change;
+- circuit and Playlist CPU Choices look-forward behaviour;
 - `MemConfig=1` with `CUSTOM2` off: retail uses the original `$80000` footprint;
 - `MemConfig=1` with `CUSTOM2=1`: clean abort through the intended memory failure path;
 - final decision on retaining/removing the `$95F00` diagnostic page.
 
 Do not return to the old `$75A90/$75AE8`, `$7E000` or deferred-background schemes unless new runtime evidence contradicts the current architecture.
-
-## Playlist AI shop bonuses / weights
-
-The reverse-engineering of the six race-local CPU/AI shop weights is now settled. The canonical behaviour, retail values, deterministic score, eligibility rules, tie order and recommended authoring range are documented in [[Race, Car and Pit Runtime Structures#AI upgrade-choice weighting table]].
-
-The source-proven ordering is:
-
-```text
-+$50 Turbos   +$52 Brakes   +$54 Tyres
-+$56 Crew     +$58 MPG      +$5A Engine
-```
-
-Remaining work is implementation of the planned **per-event** playlist/editor/runtime controls. Current IHPL v1/v2 events store only circuit index and lap count, so this must be an explicit versioned extension rather than a silent enlargement of v2.
-
-Implementation requirements:
-
-1. expose six per-event weights, with a clear inherit/default option;
-2. use the project authoring range `0..255` while retaining exact integer values;
-3. preserve existing IHPL v1/v2 import compatibility;
-4. introduce the expanded runtime representation explicitly/versionedly;
-5. apply the selected six words to the live upcoming-race record after the circuit/template has been prepared and before Gasoline Alley/CPU Choices consumes them;
-6. runtime-test mixed retail/custom championships, including zero-weight suppression and a deliberately forced single-family profile.
-
-Use the research term **CPU/AI upgrade-choice weights/priorities** in technical documentation. “AI shop bonuses” is acceptable user-facing shorthand, but these values are not shop prices, upgrade quantities or random percentages.
 
 ## Lap minimum
 
@@ -112,9 +93,7 @@ Project authoring policy is now settled:
 
 One-lap races are not a project target.
 
-Editor v0.112 enforces 2–20 and normalises imported lap values below 2 to 2.
-
-Test 43 still contains some legacy Slave validation capable of accepting 1. Do not investigate one-lap gameplay. If playlist validation is touched while implementing the AI shop extension, it may be hardened to the 2-lap project minimum as a small defensive change.
+Current editor v0.122 enforces 2–20 and normalises imported lap values below 2 to 2. WHDLoad test 47 also validates explicit Playlist lap overrides against the same 2–20 project range. No further one-lap gameplay investigation is required.
 
 ## Auto Foreground validation
 
@@ -158,22 +137,19 @@ Procedural implementations remain open for:
 
 Keep these procedural rather than forcing them into ordinary raster-brush semantics.
 
-## Deferred WHDLoad Slave memory/file-size cleanup
+## Remaining WHDLoad size/runtime cleanup
 
-The current Slave contains several `ds.*` working buffers which appear as zero-filled storage in the compiled Slave.
+The major zero-filled-workspace issue is no longer unresolved. Test 47 moved the large CUSTOM2-only buffers into `$96000..$97FFF`; the checked-in Slave is now 8,344 bytes and has no multi-kilobyte zero run. See [[WHDLoad Deferred Memory Optimisation Brief]].
 
-A future optimisation should relocate suitable CUSTOM2-only scratch/workspace into the already allocated high Chip RAM.
+Do not repeat that relocation pass. The no-inheritance work has instead identified a few direct runtime simplifications worth taking with the functional change:
 
-This is deliberately **not** the next task.
+- consume pits from the already-loaded `$95100` `race_setup.bin` rather than loading the same file twice;
+- remove the waypoint validation/load performed only to infer a retail template;
+- remove the throw-away retail preview load once a private custom `$46` descriptor is used;
+- construct private custom resource entries directly instead of copying retail metadata;
+- remove template maps/scratch/state made obsolete by an independent custom record.
 
-The Pitlane/package and playlist shop-weight work may change:
-
-- runtime sidecar sizes;
-- scratch-buffer requirements;
-- event metadata;
-- high-memory allocation needs.
-
-Use the separate `IndyHeat_WHDLoad_Deferred_Memory_Optimisation_Brief.md` only after the editor and remaining investigations are substantially complete. Re-measure all final sizes before assigning any new workspace addresses.
+Re-measure the Slave after that pass before deciding whether any further size-only optimisation is justified.
 
 ## Release boundary
 

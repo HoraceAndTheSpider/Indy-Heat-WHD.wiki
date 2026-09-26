@@ -1,6 +1,6 @@
 # Race Presentation and Graphics Resources
 
-Updated: 23 September 2026
+Updated: 26 September 2026
 
 This page is the canonical reverse-engineering reference for Indy Heat race and presentation graphics. It records resource identities, binary layouts, palettes, frame ranges and the selectors used by the original game so that later work does not need to re-extract or re-identify the same data.
 
@@ -67,6 +67,37 @@ while offset < resourceLength:
     decode plane-major pixels
     offset += frameBytes
 ```
+
+### Generic BOB-bank loader descriptor
+
+The runtime object loader at `$4432` receives a separate 12-byte descriptor for a bank. This is distinct from the 12-byte header embedded at the start of each BOB frame:
+
+```text
+descriptor+$00.l  runtime pointer to converted `$1C`-byte objects
+descriptor+$04.w  object/frame count
+descriptor+$06.l  pointer to +2 of the resource-directory entry
+descriptor+$0A.w  conversion flags
+```
+
+Before loading, `+$00.l` is zero. The loader follows `+$06`, loads/decompresses the raw resource, allocates `count * $1C` bytes, stores that converted-object-array pointer at `+$00`, and converts each raw BOB frame into one `$1C` runtime object.
+
+The flag path is now source-proven. The converter copies the **high byte** of descriptor `+$0A.w` through `A6+$42AC.b` into each converted object's `+$1A.b`. The checked descriptors use `$0000` or `$0200`; `$0200` therefore presents as object flag byte `$02`.
+
+When bit 1 is set, the converter allocates an auxiliary one-bit mask and stores its pointer at object `+$16.l`. For every source word the mask is:
+
+```text
+mask = plane2 AND NOT plane3 AND NOT plane4
+```
+
+Lower source planes are deliberately ignored, so the mask marks exactly source palette indices `4..7`. During drawing, the object flag and mask pointer are copied to `A6+$42AD.b` / `A6+$42A8.l`. If bit 1 is set, the renderer performs an extra blitter pass on the fifth screen bitplane (`destination + $7E00`) using minterm `$FA` (`A OR C`). This sets palette bit 4 for the masked pixels:
+
+```text
+source 4..7  -> display 20..23
+```
+
+So descriptor flag `$0200` is a **palette-family remap flag**, not track geometry or gameplay data. It asks the generic object renderer to remap source colours `4..7` into display family `20..23`.
+
+All ten miniature circuit-preview descriptors use `+$0A.w = $0000`, so circuit previews do **not** request this auxiliary mask/remap.
 
 ### Four-plane race-object colour remap
 

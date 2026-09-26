@@ -1,6 +1,6 @@
 # Waypoint, AI and Car Behaviour
 
-Updated: 23 September 2026
+Updated: 26 September 2026
 
 This page is the canonical route/waypoint data reference. The six-byte encoding, explicit link topology and progress/sequence behaviour are settled findings and should not be re-researched without contradictory runtime or source evidence.
 
@@ -97,7 +97,7 @@ Stock route-count fingerprints remain:
 | North California | 49 | 46 | 42 |
 | Kentucky | 82 | 80 | 77 |
 
-Older packages without explicit `template.bin` may use these fingerprints to infer a structural host. Current packages should carry explicit template identity where available.
+Current WHDLoad test 47 still uses these fingerprints only as a legacy fallback when a `circuit_10+` package lacks `template.bin`. Current editor packages normally carry `template.bin`. This structural-host mechanism is now considered temporary implementation scaffolding: the planned no-inheritance pass removes the requirement for a custom circuit to identify any retail parent/template.
 
 ## Progress/sequence values
 
@@ -172,7 +172,7 @@ Therefore a working start/finish topology must provide a coherent **late-sequenc
 
 This is especially important around pit branches. A branch can physically cross the same area as the main circuit yet behave differently for lap counting if its sequence history reaches the low values through a different link/progress path.
 
-Editor v0.113 exposes this per route as **Minimum previous sequence for lap**. `0` preserves retail behaviour. The editor persists the three values explicitly in `route_settings.bin`; current WHDLoad runtime consumption of that sidecar is deferred to the later no-inheritance custom-track pass.
+Editor v0.113 exposes this per route as **Minimum previous sequence for lap**. `0` preserves retail behaviour. The editor persists the three values explicitly in `route_settings.bin`. WHDLoad `1.3 test 47` now requires and applies that sidecar for `circuit_10+`; the three descriptor guard bytes no longer inherit from a retail structural host.
 
 ### Pit-pickup region is separate
 
@@ -188,10 +188,12 @@ It must not be confused with a start/finish checkpoint. See [[Race, Car and Pit 
 
 The current `circuit_14` retains Illinois route shape and many sequence/link semantics but has moved physical waypoint coordinates.
 
-Its inherited Illinois pit-pickup rectangle overlaps several appended Route-A/B/C records near the low/high sequence transition. This makes two previously confusing symptoms compatible rather than contradictory:
+Its earlier development packages used Illinois-derived Pitlane values, and that pickup rectangle overlapped several appended Route-A/B/C records near the low/high sequence transition. This made two previously confusing symptoms compatible rather than contradictory:
 
-1. the main road can activate genuine pit behaviour because it lies inside an inherited race-level pit region;
-2. lap counting can differ between the normal-road and pit branch because the human lap state follows the actual waypoint link/progress sequence traversed.
+1. the main road could activate genuine pit behaviour because it lay inside that race-level pit region;
+2. lap counting could differ between the normal-road and pit branch because the human lap state follows the actual waypoint link/progress sequence traversed.
+
+Current `$70` package exports carry the Pitlane values explicitly and test 47 consumes them; this is therefore historical evidence about the geometry/value choice, not a current runtime inheritance requirement.
 
 The successful CPU lap count does not prove the human branch is correct: AI route/state selection can follow a different graph path from the human car.
 
@@ -226,10 +228,13 @@ compacts/rebuilds the route runtime layout
 rebuilds relative links
 repoints the three active route descriptors
 retains each route's own point 0 and boundary
-currently leaves the descriptor lap-guard bytes inherited at runtime (known gap; editor v0.113 authors explicit package values in `route_settings.bin`)
+applies the three authored lap guards from mandatory `route_settings.bin` for `circuit_10+`
+clears the adjacent currently unconsumed descriptor-tail bytes rather than inheriting them
 ```
 
 This is the current custom-route model. Therefore the old statement “arbitrary waypoint relocation is impossible” is too broad; the actual lesson is that relocation must reproduce the complete runtime descriptor/link semantics.
+
+One race-level route-selection field remains inherited in test 47: `race+$6C.l`, the Route A/B Y-sign polarity selector. It is not part of the three route descriptors themselves. Its meaning is settled on [[Race, Car and Pit Runtime Structures#Route A/B Y-sign polarity selector]] and it is scheduled to become explicit custom package data in the next no-inheritance pass.
 
 ## Normal driving direction versus Recovery direction
 
