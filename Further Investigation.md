@@ -80,30 +80,27 @@ Do not return to the old `$75A90/$75AE8`, `$7E000` or deferred-background scheme
 
 ## Playlist AI shop bonuses / weights
 
-The six-weight semantic ordering is now source-proven:
+The reverse-engineering of the six race-local CPU/AI shop weights is now settled. The canonical behaviour, retail values, deterministic score, eligibility rules, tie order and recommended authoring range are documented in [[Race, Car and Pit Runtime Structures#AI upgrade-choice weighting table]].
+
+The source-proven ordering is:
 
 ```text
 +$50 Turbos   +$52 Brakes   +$54 Tyres
 +$56 Crew     +$58 MPG      +$5A Engine
 ```
 
-The remaining work here is implementation of the planned per-event playlist/editor/runtime controls. Current IHPL v1/v2 events store only:
+Remaining work is implementation of the planned **per-event** playlist/editor/runtime controls. Current IHPL v1/v2 events store only circuit index and lap count, so this must be an explicit versioned extension rather than a silent enlargement of v2.
 
-```text
-circuit / Track ID
-lap override
-```
+Implementation requirements:
 
-Next steps:
-
-1. define the desired per-event authoring semantics (explicit values and/or inherit);
-2. extend the Playlist Editor;
+1. expose six per-event weights, with a clear inherit/default option;
+2. use the project authoring range `0..255` while retaining exact integer values;
 3. preserve existing IHPL v1/v2 import compatibility;
-4. introduce any expanded runtime representation explicitly/versionedly rather than silently enlarging v2;
-5. apply the selected six words to the live race record after the circuit/template has been prepared and before Gasoline Alley/race AI shop selection consumes them;
-6. runtime-test mixed retail/custom championships.
+4. introduce the expanded runtime representation explicitly/versionedly;
+5. apply the selected six words to the live upcoming-race record after the circuit/template has been prepared and before Gasoline Alley/CPU Choices consumes them;
+6. runtime-test mixed retail/custom championships, including zero-weight suppression and a deliberately forced single-family profile.
 
-Use the research term **AI upgrade-choice weights/priorities** in technical documentation. “AI shop bonuses” is acceptable user-facing shorthand but these values are not shop prices.
+Use the research term **CPU/AI upgrade-choice weights/priorities** in technical documentation. “AI shop bonuses” is acceptable user-facing shorthand, but these values are not shop prices, upgrade quantities or random percentages.
 
 ## Lap minimum
 

@@ -298,7 +298,7 @@ They place/select the circuit marker over the regional map rather than positioni
 
 ### AI upgrade-choice weighting table
 
-`race+$50..+$5A` is one six-word table of **AI upgrade-selection weights/priorities**, not shop prices. The source-proven family order is:
+`race+$50..+$5A` is one six-word table of **CPU/AI upgrade-selection weights/priorities**, not shop prices or upgrade quantities. The source-proven family order is:
 
 | Race field | Candidate | Upgrade-state record | Upgrade family |
 |---|---:|---:|---|
@@ -309,35 +309,75 @@ They place/select the circuit marker over the regional map rather than positioni
 | `race+$58.w` | 4 | `+$CC` | MPG |
 | `race+$5A.w` | 5 | `+$E2` | Engine |
 
-The decisive consumer begins around runtime `$7DC2`. It loads the current race record and explicitly selects candidate indices `0..5` in sequence, pairing each index with the corresponding race word and `$16`-byte-spaced upgrade-state record shown above. This proves the weight-index ordering.
+The decisive chooser begins around runtime `$7DC2`. It loads the active race record from `A6+$3DD6` and evaluates candidate indices `0..5` in the order shown above. The upgrade-family identities are independently supported by the state-record consumers: `+$8A` affects braking/deceleration, `+$A0` feeds steering/handling, `+$B6` affects pit-service delay, `+$CC` is used by fuel-consumption/efficiency logic and `+$E2` contributes to speed setup. The remaining first state record `+$74` is therefore Turbos. The executable's six Gasoline Alley help records use the same order.
 
-The upgrade-family identities are independently supported by the state-record consumers: `+$8A` affects braking/deceleration, `+$A0` feeds steering/handling, `+$B6` affects pit-service delay, `+$CC` is used by fuel-consumption/efficiency logic and `+$E2` contributes to speed setup. The remaining first state record `+$74` is therefore Turbos. The executable's six Gasoline Alley help records appear in the same order: Turbos, Brakes, Tyres, Crew, MPG, Engine.
+#### When the weights are used
 
-The game computes the candidate preference approximately as:
+These values belong to the **upcoming race**, not the race just completed. The event-transition routine around `$6508` advances `A6+$3DD6` by one `$82` race record before the following Gasoline Alley automatic-purchase pass. In practical terms:
+
+```text
+Race N finishes
+    -> active race record advances to Race N+1
+    -> Gasoline Alley CPU purchases use Race N+1 +$50..+$5A
+    -> Race N+1 starts
+```
+
+The normal CPU-shopping path around `$748A/$74A0` applies the chooser separately to the CPU-controlled drivers. A selected upgrade is purchased immediately, its cost is deducted, and `$7DC2` is called again. This repeats until the chooser returns `7` (no further purchase). The shop's **CPU Choices** control for a human player also enters the same `$7DC2` chooser, so the same six upcoming-race values govern that automatic shopping request.
+
+#### Deterministic score and eligibility
+
+The chooser is deterministic rather than random. For each eligible family it computes:
 
 ```text
 level = currentValue / perPurchaseIncrement
 score = raceWeight * (11 - level)
 ```
 
-and compares candidates after a separate eligibility/helper check. As the AI car has more of a category, that category's effective preference falls.
+`11` is tied to the upgrade-level scale: level `10` is the maximum. It has no relationship to the eleven-race championship. The separate eligibility helper rejects a family once its current level is already `10`. A level-9 family may still receive the final purchase which takes it to level 10; after that it is no longer selectable merely because its weight is high.
 
-Retail values:
+Affordability is also checked before a candidate can win. The six families are considered behind the shop's established cash gates (`30`, `40` and `50` for the three candidate pairs), and the actual selected upgrade cost is then deducted by the caller. A high preference therefore cannot force an upgrade which is no longer eligible or cannot be bought.
 
-| Circuit | `+$50` | `+$52` | `+$54` | `+$56` | `+$58` | `+$5A` |
-|---|---:|---:|---:|---:|---:|---:|
-| Illinois | 100 | 60 | 78 | 80 | 90 | 150 |
-| Indianapolis | 70 | 50 | 68 | 40 | 80 | 150 |
-| New Jersey | 100 | 60 | 78 | 80 | 90 | 150 |
-| West Canada | 80 | 50 | 75 | 40 | 60 | 150 |
-| South California | 80 | 50 | 68 | 40 | 70 | 150 |
-| East Canada | 70 | 50 | 65 | 40 | 80 | 150 |
-| Michigan | 80 | 50 | 68 | 40 | 70 | 150 |
-| Colorado | 0 | 100 | 110 | 80 | 120 | 150 |
-| North California | 0 | 100 | 110 | 80 | 120 | 150 |
-| Kentucky | 70 | 50 | 65 | 40 | 80 | 150 |
+Among eligible candidates, the family with the **highest effective score** wins. A candidate replaces the current best only when its score is strictly greater, so equal effective scores favour the earlier checked family:
 
-Event 11 reuses the Indianapolis values.
+```text
+Turbos -> Brakes -> Tyres -> Crew -> MPG -> Engine
+```
+
+A zero weight always produces a zero score and cannot beat the initial best score of zero. Consequently a profile such as:
+
+```text
+0 / 0 / 0 / 0 / 0 / 150
+```
+
+forces Engine purchases while Engine remains eligible and affordable. Once Engine can no longer be bought, all remaining scores are zero and automatic shopping stops rather than falling back to a zero-weight family.
+
+This also explains the diminishing preference for a category which has already been upgraded. For example, a raw weight of `100` scores `1100` at level 0, `600` at level 5 and `200` at level 9. Changing a weight from `70` to `80` does **not** mean “10% more likely”; it raises that family's deterministic score by `10 * (11 - level)` and may cause it to overtake another candidate.
+
+#### Retail values and authored range
+
+| Event | Circuit | Turbos | Brakes | Tyres | Crew | MPG | Engine |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | Illinois | 100 | 60 | 78 | 80 | 90 | 150 |
+| 2 | Indianapolis | 70 | 50 | 68 | 40 | 80 | 150 |
+| 3 | New Jersey | 100 | 60 | 78 | 80 | 90 | 150 |
+| 4 | West Canada | 80 | 50 | 75 | 40 | 60 | 150 |
+| 5 | South California | 80 | 50 | 68 | 40 | 70 | 150 |
+| 6 | East Canada | 70 | 50 | 65 | 40 | 80 | 150 |
+| 7 | Michigan | 80 | 50 | 68 | 40 | 70 | 150 |
+| 8 | Colorado | 0 | 100 | 110 | 80 | 120 | 150 |
+| 9 | North California | 0 | 100 | 110 | 80 | 120 | 150 |
+| 10 | Kentucky | 70 | 50 | 65 | 40 | 80 | 150 |
+| 11 | Indianapolis | 70 | 50 | 68 | 40 | 80 | 150 |
+
+Retail uses an overall authored range of `0..150`, but there is no fixed value step: Tyres alone uses `65`, `68`, `75`, `78` and `110`. Engine is `150` in every retail event. Illinois/New Jersey share one profile, Colorado/North California share another conspicuous profile with Turbos deliberately suppressed to zero, and several other events use closely related `70/80`, `50`, `65/68`, `40`, `70/80`, `150` profiles. The table therefore behaves as a race-specific desired upgrade profile rather than a simple championship difficulty ramp.
+
+The fields themselves are 16-bit words, so `255` is not an engine-imposed maximum. However the `MULU` score is subsequently compared as a signed word. To keep every possible level-0 score below `$8000`, the largest mathematically monotonic positive weight is:
+
+```text
+floor(32767 / 11) = 2978
+```
+
+Values above `2978` can cross the signed-word boundary for low upgrade levels and should not be treated as a safe increasing preference scale. For project authoring, **`0..255` is the recommended practical range**: it contains every retail value, preserves fine one-unit adjustment, remains safely below the comparison boundary at every level (`255 * 11 = 2805`), and provides considerably stronger bias than any retail profile. `0..150` remains the retail-authored range; `0..2978` is the wider mathematically safe range, not a recommended editor range.
 
 ### Route A/B Y-sign polarity selector
 
