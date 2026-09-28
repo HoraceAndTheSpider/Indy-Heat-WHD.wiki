@@ -329,7 +329,7 @@ Test 50 consumes the current editor `$74` `race_setup.bin`:
 
 The pit records are consumed from this already-loaded `$95100` copy; the Slave no longer reopens `race_setup.bin` solely to install pits.
 
-Editor v0.124 exports `cpu_choices.bin` as six bytes in the established order:
+The current editor exports `cpu_choices.bin` as six bytes in the established order:
 
 ```text
 Turbos, Brakes, Tyres, Crew, MPG, Engine
@@ -339,7 +339,7 @@ Test 50 expands those bytes into `race+$50..+$5A`. A Playlist CPU override, when
 
 Because the custom `$82` record is now cleared rather than copied from retail, absent optional data can no longer silently inherit a retail value. The package-consolidation review is intentionally being done before adding a final strict per-file validation layer.
 
-The current v0.124 custom ZIP is:
+The current custom ZIP is:
 
 ```text
 background.bin
@@ -402,7 +402,7 @@ The six `race+$50..+$5A` words are established deterministic CPU upgrade-selecti
 Turbos, Brakes, Tyres, Crew, MPG, Engine
 ```
 
-Editor v0.124 and WHDLoad test 50 implement both levels of authoring:
+The current editor and WHDLoad test 50 implement both levels of authoring:
 
 - circuit default: six-byte `cpu_choices.bin`;
 - event override: compact IHPL bit 7 plus six bytes.
@@ -439,7 +439,7 @@ The user has runtime-tested custom/retail transitions, repeated championships, C
 
 The HTML5 editor may infer, validate or simplify authoring data, but the runtime package must contain explicit assets/structures.
 
-The WHDLoad patch should not reproduce editor-only heuristics such as Auto Foreground generation, Brush Manager metadata interpretation or palette recolouring rules.
+The WHDLoad patch should not reproduce editor-only heuristics such as Auto Collision generation, Brush Manager metadata interpretation or palette recolouring rules.
 
 IHBR/Brush Manager metadata is editor-only authoring information. The Amiga runtime consumes the resulting circuit assets, not the brush catalogue.
 

@@ -1,6 +1,6 @@
 # Race Presentation and Graphics Resources
 
-Updated: 26 September 2026
+Updated: 27 September 2026
 
 This page is the canonical reverse-engineering reference for Indy Heat race and presentation graphics. It records resource identities, binary layouts, palettes, frame ranges and the selectors used by the original game so that later work does not need to re-extract or re-identify the same data.
 
@@ -389,6 +389,8 @@ The following identities are already useful enough to retain even though not eve
 | `$0E` | 6 | speedometer / pit-status overlay |
 
 Resources `$09` and `$0C` remain intentionally unnamed until their consumers or in-game identity are proved. They are listed only on [[Further Investigation]] rather than being given speculative labels here.
+
+Their decoded review contact sheets have **not yet been produced**. The next graphics task is to render correctly coloured zero-based sheets for `$09` (56 frames) and `$0C` (25 frames) from the original resource data for project-owner visual identification before assigning names.
 
 ## Settled findings that should not be re-researched
 

@@ -1,109 +1,214 @@
 # Circuit Editor Operations
 
-This page describes how to use the HTML5 circuit editor. It deliberately does not repeat the reverse-engineered data definitions; use [[Track Data and Runtime Setup]] and [[Waypoint, AI and Car Behaviour]] for the underlying game structures and behaviour.
+Updated: 27 September 2026
 
-## Editor modes
+This page is the concise user-facing guide to the HTML5 editor. Reverse-engineered game structures remain on [[Track Data and Runtime Setup]], [[Waypoint, AI and Car Behaviour]], [[Race, Car and Pit Runtime Structures]] and [[Race Presentation and Graphics Resources]].
 
-The right-hand editor column has four mutually exclusive modes:
+Current development editor: **v0.172**.
 
-- **Waypoints** — select, move and edit route points and their proved fields.
-- **Surface** — edit the 160×112 2bpp surface layer.
-- **Foreground** — edit the 320×256 1bpp foreground/occlusion mask.
-- **Recovery** — inspect and edit the 40×28 collision-recovery direction bytes.
+## Top-level workspaces
 
-Master Circuit Zoom and Overlay opacity remain above the mode buttons.
+The editor has three top-level workspaces:
 
-## Recovery mode
+- **Circuit Editor** — circuit artwork, masks, routes, recovery, race setup, MiniMap/GeoMap and CPU Choices.
+- **Playlist Editor** — championship order, lap overrides and optional Playlist CPU Choices.
+- **Brush Manager** — `.ihbrush` catalogue/metadata management.
 
-Recovery mode shows the authentic `+3` direction field using the proved angle convention.
+## Circuit edit modes
 
-There are no phase or reverse-rotation controls. The arrows represent the stored game bytes directly.
+Circuit Editor has nine mutually exclusive edit modes:
 
-### Arrow relevance
+- **Backdrop** — 320×256 indexed race artwork.
+- **Foreground** — 320×256 foreground/occlusion mask.
+- **Surface** — 160×112 logical surface map.
+- **Waypoints** — Routes A/B/C, sequence, AI Turbo and link structure.
+- **Recovery** — 40×28 recovery-direction field.
+- **Race** — laps, start/grid, flag, HUD, pitlane and pit presentation.
+- **MiniMap** — editable race-preview bitmap.
+- **GeoMap** — regional map choice and race marker.
+- **CPU Choices** — the six circuit-level Gasoline Alley CPU purchase weights.
 
-By default:
+### Mode buttons versus View overlays
 
-- arrows whose 8×8 cell intersects at least one Surface class-1 **Edge / collision** cell are shown at normal overlay strength;
-- stored recovery cells with no current class-1 intersection are shown at much lower opacity.
+Changing edit mode no longer rewrites View-overlay choices.
 
-**Show non-active arrows faintly** can hide or show the second group. These cells remain genuine editable data even while they are not currently reached by the class-1 surface path.
+- First click on a different mode: switch editor only; leave overlays exactly as they are.
+- Second click on the already-active Foreground, Surface, Waypoints, Recovery or Race mode: apply that mode's preferred overlay view and suppress conflicting overlays.
+- Backdrop, MiniMap, GeoMap and CPU Choices do not impose an overlay view.
 
-### Rotation step
+This separation is intentional: edit mode and what the user chooses to view are independent.
 
-The raw field uses 256 values for one full turn. Recovery mode therefore offers practical rotation steps while still writing the exact byte value:
+## First-load and remembered View settings
+
+A clean first browser load starts with:
+
+- Backdrop mode;
+- overlay parents/toggles off and folded;
+- Backdrop opacity 100%;
+- fixed viewport off;
+- Master Circuit Zoom 300%.
+
+Mobile first-load overrides use:
+
+- fixed viewport on;
+- zoom 100%;
+- waypoint numbers hidden;
+- lower diagnostic/data sections hidden.
+
+**Remember settings on this device** is under **View**. It stores editor/view preferences only in browser local storage. It does not persist imported custom circuits, circuit packages or playlists.
+
+## Shared palette and colour stencil
+
+Backdrop and MiniMap use the same palette-control behaviour with their respective colour records. Surface and Foreground expose the race/backdrop palette for stencil selection even though their authored values are not palette colours.
+
+Palette interaction:
+
+- left-click a swatch — primary/ink colour;
+- right-click — secondary/transparency colour where supported.
+
+Stencil workflow:
+
+1. **Setup** — choose destination colours to protect by clicking swatches.
+2. **Apply** — enable/disable the saved stencil.
+3. **Invert** — swap protected and unprotected colours.
+
+A protected destination colour cannot be overwritten by drawing tools, but it may still be selected as an ink/secondary colour. While Setup or the stencil is active, protected swatches are dimmed and marked `×`. Turning the stencil off restores the normal palette appearance while retaining the saved selection for re-application.
+
+## Backdrop and MiniMap drawing
+
+Backdrop and MiniMap share the generic raster-drawing tools and brush system.
+
+Current drawing functions include:
+
+- Pencil/freehand;
+- Line;
+- Rectangle / filled rectangle;
+- Ellipse/circle / filled ellipse;
+- Curve;
+- Free-form polygon;
+- Fill;
+- premade, captured and loaded brushes;
+- rotation/flip/recolour operations where the selected brush supports them.
+
+Backdrop additionally supports ILBM/IFF import and export. Imported images are normalised to the 320×256 Backdrop canvas.
+
+MiniMap uses a dedicated hover-preview overlay so brush and shape previews do not repaint/flicker the underlying MiniMap bitmap.
+
+## Foreground
+
+Foreground editing is native 320×256 1bpp.
+
+- **Background** corresponds to the painted/highlighted mask state.
+- **Foreground** corresponds to the cleared state.
+- right-click paints the opposite state;
+- **Invert layer** flips the complete bitmap;
+- `$2804` variants preserve the four bytes after the `$2800` bitmap.
+
+The shared colour stencil can restrict Foreground painting according to the underlying Backdrop colour.
+
+## Surface
+
+Surface is a 160×112 logical map; one Surface cell covers 2×2 gameplay pixels.
+
+Editor labels are:
 
 ```text
-1 raw step    1.40625°
-4 raw steps   5.625°
-8 raw steps   11.25°   default
-16 raw steps  22.5°
-32 raw steps  45°
-64 raw steps  90°
+0  Normal - Track
+1  Edge / collision
+2  Slowdown A - Grass
+3  Slowdown B - Gravel Trap
 ```
 
-### Single-cell editing
+Right-click paints Normal using the current tool footprint.
 
-- **Left-click** an arrow to rotate it anti-clockwise by the selected step.
-- **Right-click** an arrow to rotate it clockwise by the selected step.
+**Auto Collision** derives a fresh Normal / Edge-Collision map from Backdrop and waypoint geometry. It deliberately clears Slowdown A/B, so use it before final slowdown authoring. The result is an authoring aid and should be visually checked.
 
-Raw values wrap naturally through `$00-$FF`.
+The shared colour stencil may restrict Surface writes by Backdrop colour, useful for authoring slowdown areas over selected artwork colours.
 
-### Group editing
+## Waypoints
 
-Use **Grab group** to build a persistent selection of recovery arrows. While Grab group is active, normal rotation is suspended and each **left-click** toggles that individual 8×8 recovery cell into or out of the group. The selected cells do not need to touch one another.
+Visible waypoints may be selected and dragged. Right-click toggles the code-proven **AI Turbo** marker.
 
-Selected arrows remain highlighted after Grab group is switched off. While a group exists:
+Structural tools include:
 
-- normal **left-click** rotates the whole selected group anti-clockwise by the selected step;
-- normal **right-click** rotates the whole selected group clockwise by the selected step;
-- **Rotate left** / **Rotate right** perform the same operation from the control panel.
+- **Add waypoint (+)** — split the nearest visible logical link;
+- **Incremental segments** — optional Add mode which extends the route in placement order: previous → new → previous onward target, with the new sequence based on previous +1;
+- **Delete waypoint (−)** — remove the hovered point and repair links;
+- **Clean route data** — rebuild physical IDs/link displacements and perform the conservative shared sequence cleanup;
+- **Refactor route IDs** — reorder physical waypoint records to maximise natural `+6` links while retaining sequence values and logical targets;
+- **Flip all waypoints L/R** — mirror all three routes in projected screen space.
 
-The group remains selected between rotations. **Clear group** removes the selection, switches Grab group off if necessary, and immediately returns left/right click to single-arrow editing.
+A/B comparison slots can also copy all three waypoint routes from the captured A or B circuit into the current circuit.
 
-### Undo and revert
+The experimental **Per-route sequence squash** remains off by default pending Amiga runtime validation; see [[Further Investigation]].
 
-- **Undo** reverses the most recent Recovery-layer edit operation.
-- **Revert +3** restores the complete current `+3` resource to the state loaded from the disk/image.
+### Lap-count route guards
 
-Recovery history is separate from Surface, Foreground and Waypoint editing.
+Routes A/B/C each expose **Minimum previous sequence for lap** (`0..63`). These are stored in `route_settings.bin` and prevent an early return to the low `0..3` progress range being accepted as a lap before the route has progressed far enough.
 
-### Export
+## Recovery
 
-Recovery edits are written into the active decompressed `+3` resource and mirrored into the editor's decoded recovery model. The existing raw `+3 .bin` export therefore contains the edited bytes, and the track JSON recovery array reflects the current values.
+Recovery uses the proved 40×28 direction-byte field.
 
-The retail ADF is still not rebuilt/recompressed automatically; use the project's established development/export path for game-side testing.
+- left/right mouse rotates the selected arrow/group;
+- Grab group supports persistent multi-selection;
+- rotation step controls write exact byte values;
+- Undo and Revert operate independently from other layers.
 
-## Other mode reminders
+**Auto recovery** derives directions from the current Surface collision boundary and propagates them through nearby cells. Its final pass always forces the outermost recovery cells to face inward, including otherwise non-active border cells, so the screen boundary has a defined recovery direction.
 
-### Waypoints
+## Race
 
-Visible waypoints can be selected and dragged. Right-click toggles the code-proven **AI Turbo marker** only. Route links, Sequence and route roles are documented in [[Waypoint, AI and Car Behaviour]].
+Race mode edits the current `$74` compact race setup plus presentation/HUD state.
 
-### Surface
+Positional controls are bounded screen-space sliders for:
 
-Surface painting works on the real 160×112 logical map, so one cell always represents 2×2 gameplay pixels. Right-click paints Normal using the current tool footprint.
+- HUD X/Y;
+- Flag X/Y;
+- Grid X/Y;
+- Pit pickup centre X/Y and half-width;
+- Pit approach Y;
+- Pit box X/Y;
+- PIT-board X/Y;
+- Pit crew X/Y.
 
-### Foreground
+The editor converts projected positions back into the underlying game coordinates where necessary. This prevents ordinary editing from placing Race objects off-screen.
 
-Foreground editing works at native 320×256 one-pixel resolution. Right-click paints the opposite of the selected foreground value. `$2804` resources preserve the four bytes trailing the `$2800` bitmap.
+**Revert setup** restores both race setup and HUD placement.
 
+A/B comparison slots can copy pit/service, crew, PIT-board and Pitlane data from comparison A or B while retaining the destination circuit's laps/start/flag/Route-A/B assignment.
 
-### Race / Pitlane
+The pit-car preview uses the nearest Route C direction but is quantised to the original game's left/right presentation rather than arbitrary rotation.
 
-Race / Pitlane mode now covers both the existing grid/pit objects and the invisible pit-entry controls. Enable **Pitlane activation** to show the 30-pixel-high screen-space pickup rectangle.
+## MiniMap / GeoMap
 
-- Drag **PIT PICKUP** to move the pickup centre X / top Y.
-- Drag **WIDTH** to change the horizontal half-width.
-- Select a pit slot to show its **P# APPROACH** point, which combines that pit's service X with the shared Pit approach Y.
-- The four numeric controls provide exact editing for Pickup centre X, Pickup top Y, Pickup half-width and Pit approach Y.
+MiniMap is the editable race-preview image used by the current package.
 
-The rectangle is an acquisition/steering zone, not an instant service box. After acquisition the engine still requires its internal pit state/timer conditions, normally a live speed below `$0100`, and alignment to within fewer than 3 integer world-X units of the selected service X before committing the car to service. Those fixed engine checks are shown for understanding but are not editable circuit fields.
+GeoMap selects the regional map and positions the race marker. The editor keeps these controls concise; the reverse-engineering source mapping belongs in the technical Wiki pages rather than the UI.
 
-Current circuit export writes these four controls explicitly into `race_setup.bin +$68..+$6F`; v0.124 also stores the Route A/B starting-assignment polarity at `+$70..+$73`, making the current setup `$74` bytes. Older `$68/$70` development ZIPs can be opened and re-exported in the current format.
+## CPU Choices
 
+CPU Choices authors the six circuit-level automatic Gasoline Alley purchase weights:
 
-## Race retail-graphics inspector
+```text
+Turbos, Brakes, Tyres, Crew, MPG, Engine
+```
 
-Race mode includes a development retail-graphics/animation inspector. Its purpose is visual inspection/alignment against authentic `Disk.1` assets; it is not a separate source of reverse-engineering truth.
+Circuit values are exported as `cpu_choices.bin`. Playlist Editor may optionally override all six for an individual race.
 
-The v0.102 implementation initially labelled `$10/$11` as cars. That label is superseded: `$10/$11` are driver/face banks and `$38` is the racing-car bank. Use [[Race Presentation and Graphics Resources]] for the canonical frame and palette mapping.
+## Circuit A/B comparison
+
+**Set A** and **Set B** capture comparison circuit identity/data. **Show A/B** is for visual comparison.
+
+Current copy functions are deliberately explicit rather than automatic:
+
+- Waypoints: **Copy A waypoints / Copy B waypoints**;
+- Race: **Copy A pits / Copy B pits**.
+
+Copy controls disable when the slot is unset or points at the current circuit.
+
+## Export
+
+Normal custom-circuit output remains **Export circuit ZIP**. Developer/raw exports are retained only for diagnosis/research.
+
+The current package contract is documented on [[Editor and Track Package Workflow]].

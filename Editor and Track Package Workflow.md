@@ -1,8 +1,8 @@
 # Editor and Track Package Workflow
 
-Updated: 26 September 2026
+Updated: 27 September 2026
 
-Current development editor deliverable: **v0.124**.
+Current development editor deliverable: **v0.172**.
 
 The v0.101 module split remains the ownership baseline; later versions continue the same modular approach rather than moving unrelated functionality back into `brush-library.js`.
 
@@ -25,7 +25,7 @@ The modular cleanup deliberately stops `brush-library.js` becoming a general edi
 - `app/brush-tools.js` — generic indexed-raster brush operations.
 - `app/brush-library.js` — brush catalogue, IHBR metadata/folder discovery, placement metadata, shared brush placement integration and Special Functions catalogue.
 - `app/brush-manager.js` — dedicated Brush Manager page and metadata editing.
-- `app/foreground-auto.js` — Auto Foreground analysis and UI.
+- `app/foreground-auto.js` — Auto Collision analysis and UI (legacy filename retained).
 - `app/layer-editor.js` — normal Foreground/Surface drawing.
 - `app/app.js` and `app/waypoint-actions.js` — waypoint display/editing and route actions.
 - `app/recovery-editor.js` — recovery arrows.
@@ -35,6 +35,10 @@ The modular cleanup deliberately stops `brush-library.js` becoming a general edi
 - `app/race-graphics-inspector.js` — development retail graphics/animation inspector UI.
 - `app/circuit-package.js` — MiniMap/Map and circuit package import/export.
 - `app/editor-ui.js` — shared editor coordination/layout.
+- `app/palette-control.js` — shared Backdrop/MiniMap palette interaction and colour-stencil state.
+- `app/edit-guard.js` — live-edit re-entrancy protection for controls which update the model while being manipulated.
+- `app/editor-preferences.js` — browser-local UI/View preferences and mobile interaction/default handling.
+- `app/backdrop-brush-ui.js` / `app/minimap-brush-ui.js` — mode-specific brush UI over the shared raster/brush primitives.
 
 Do not solve a new Pitlane/playlist requirement by placing it in `brush-library.js`.
 
@@ -45,14 +49,14 @@ There must be one authoritative application version.
 Current delivered version:
 
 ```text
-0.122
+0.172
 ```
 
 `index.html` owns the application identity/version and cache-busters for changed modules must be updated with the release.
 
 Do not leave stale competing version strings in other modules.
 
-Versions continue by one increment (`v0.122`, `v0.123`, etc.). Do not jump to v1.0 until the user explicitly declares a release candidate/release.
+Versions continue by one increment (`v0.172`, `v0.173`, etc.). Do not jump to v1.0 until the user explicitly declares a release candidate/release.
 
 ## Retail graphics inspector status
 
@@ -71,7 +75,7 @@ Correct labels in place if needed; do not redo the resource-location investigati
 
 A custom circuit's logical identity is its `circuit_10..99` number and package data. It is not conceptually “modified Illinois” or the child of another retail circuit.
 
-The current editor implementation may still use an internal `hostIndex` / retail record as a temporary workspace so existing Backdrop/resource/race/waypoint editing machinery can materialise a custom package. This is implementation scaffolding only: current v0.124 exports do not include `template.bin`, and WHDLoad test 50 has no retail-template identity for `circuit_10+`.
+The current editor implementation may still use an internal `hostIndex` / retail record as a temporary workspace so existing Backdrop/resource/race/waypoint editing machinery can materialise a custom package. This is implementation scaffolding only: current exports do not include `template.bin`, and WHDLoad test 50 has no retail-template identity for `circuit_10+`.
 
 Code must therefore use custom package/circuit identity rather than treating the `<select>` numeric host value as globally unique. The editor may retain an internal disposable host workspace temporarily, but it is not user-facing custom metadata and is not part of the runtime package contract.
 
@@ -79,6 +83,13 @@ The A/B comparison controls beneath the circuit selector remember two circuit id
 
 - Set A / Show A
 - Set B / Show B
+
+The captured slots also support deliberate data-copy operations:
+
+- **Copy A/B waypoints** replaces all three waypoint routes in the current circuit while preserving their authored topology;
+- **Copy A/B pits** copies all four pit/service/crew/PIT-board records plus Pitlane controls while retaining the destination circuit's laps, start/grid, flag and Route-A/B starting-assignment polarity.
+
+Copy buttons disable when the slot is unset or points at the current circuit.
 
 Circuit changes must refresh Backdrop, Foreground, Surface, Recovery, race data and waypoint overlays. A waypoint overlay must not retain points from the previously selected circuit.
 
@@ -97,6 +108,19 @@ Current capabilities include:
 - editor transparency-index handling independent of the game's own transparency semantics.
 
 Backdrop additionally supports whole-image `.bin` and ILBM/IFF export, Undo/Redo and multi-layer brush placement.
+
+### Shared palette / stencil
+
+Backdrop and MiniMap use `palette-control.js` for swatch interaction; each mode supplies its own 32 colour records rather than maintaining separate click behaviour.
+
+The same control owns the optional colour stencil:
+
+- Setup chooses protected destination colour indices;
+- Apply toggles the stored stencil on/off;
+- Invert swaps protected/unprotected indices;
+- protected colours cannot be overwritten by drawing operations but remain valid ink/secondary colours.
+
+Surface and Foreground expose the race/backdrop palette for stencil selection against the underlying artwork. The stencil selection persists when disabled, but swatch dimming/`×` markers are shown only during Setup or while the stencil is active.
 
 ## IHBR brush format and Brush Manager
 
@@ -184,29 +208,34 @@ Surface data uses the native 160×112 grid:
 
 Foreground polarity is significant. The runtime-proven Lap Tower definition uses Foreground value 0.
 
-## Auto Foreground
+## Auto Collision
 
-Auto Foreground is owned by `app/foreground-auto.js`.
+The historical Auto Foreground concept has been replaced by **Auto Collision** in Surface mode.
 
 The current calculation:
 
-1. treats palette indices `0,4,5,6,7` as likely track/background colours;
-2. finds 8-connected areas at or above the adjustable minimum area;
-3. uses available waypoint routes to select candidate driven areas;
+1. treats Backdrop palette indices `0,4,5,6,7` as likely track/background colours;
+2. finds connected candidate road areas;
+3. uses available waypoint routes to select driven areas;
 4. expands selected road slightly to include adjacent markings/edges;
-5. looks for bounded gaps along links between different selected road areas;
-6. treats plausible gaps as bridge/underpass occlusion;
-7. writes only the 320×224 gameplay region and preserves rows 224–255.
+5. preserves plausible bounded gaps crossed by route links as driveable bridge/underpass sections;
+6. writes Route-backed/driveable areas as Surface class 0 **Normal - Track** and the remainder as class 1 **Edge / collision**;
+7. clears Slowdown A/B during regeneration.
 
-The action participates in Foreground Undo. It is an inferred authoring aid and requires visual checking.
+This is an inferred authoring aid and still requires visual checking. Validation remains on [[Further Investigation]].
 
 ## Waypoint authoring
 
-Waypoint editing supports immediate field updates, AI Turbo flags, route-local link targets and click-to-pick targets. Sequence has adjacent `−` / `+` controls.
+Waypoint field editing is live: X/Y, sequence, AI Turbo and link target/delta update without a separate Apply action.
 
-A link target must remain on the same route.
+Structural tools include:
 
-`Clean route data` rebuilds physical waypoint IDs and link displacements while retaining route topology. Default sequence cleanup removes an ordinal only when that value is unused across all three routes.
+- Add/Delete waypoint;
+- optional **Incremental segments** Add mode, extending `previous → new → previous target` in placement order;
+- conservative **Clean route data**;
+- **Refactor route IDs**, which reorders physical waypoint records to maximise natural `+6` links while retaining sequence values and logical link targets;
+- Flip all routes L/R in projected screen space;
+- A/B comparison route copying.
 
 The experimental Per-route sequence squash remains OFF by default pending in-game validation because retail Route C data contains route-local gaps which appear to preserve cross-route progress alignment.
 
@@ -239,7 +268,7 @@ WHDLoad `1.3 test 50` applies `route_settings.bin` for `circuit_10+`. The editor
 
 The Race editor owns current compact `race_setup.bin` fields and presentation/HUD authoring.
 
-As of v0.124:
+Current authoring policy:
 
 ```text
 authored race laps = 2..20
@@ -251,11 +280,11 @@ Imported `race_setup.bin` lap values below 2 are normalised to 2 by the editor.
 
 One-lap races are deliberately not a project target.
 
-Current v0.124 export is `$74`: it carries the four proved race-level Pitlane controls plus the explicit `race+$6C.l` Route A/B starting-assignment polarity. WHDLoad test 50 consumes the complete `$74` file. Older `$68/$70` development packages remain editor-importable and are upgraded on export.
+Current export is `$74`: it carries the four proved race-level Pitlane controls plus the explicit `race+$6C.l` Route A/B starting-assignment polarity. WHDLoad test 50 consumes the complete `$74` file. Older `$68/$70` development packages remain editor-importable and are upgraded on export.
 
 ## Playlist Editor
 
-Editor v0.124 exports the compact current IHPL representation consumed directly by WHDLoad test 50. The Slave deliberately carries no old playlist-version compatibility layer.
+The current editor exports the compact IHPL representation consumed directly by WHDLoad test 50. The Slave deliberately carries no old playlist-version compatibility layer.
 
 ### Championship length and circuit IDs
 
@@ -305,11 +334,11 @@ Selecting Playlist exposes six `0..255` sliders in the established family order:
 Turbos, Brakes, Tyres, Crew, MPG, Engine
 ```
 
-For custom circuits, v0.124 exports the circuit defaults as six-byte `cpu_choices.bin`. Test 50 builds the clean custom race record, applies `cpu_choices.bin` where present, then applies a Playlist override last when bit 7 is set. The event-transition look-forward is intentional: Gasoline Alley sees the upcoming event's values before its CPU purchase pass.
+For custom circuits, the editor exports circuit defaults as six-byte `cpu_choices.bin`. Test 50 builds the clean custom race record, applies `cpu_choices.bin` where present, then applies a Playlist override last when bit 7 is set. The event-transition look-forward is intentional: Gasoline Alley sees the upcoming event's values before its CPU purchase pass.
 
 ## Race / Pitlane editor
 
-Editor v0.124 retains Pitlane authoring in **Race / Pitlane** mode. The race-level controls are:
+Race mode retains the proved Pitlane authoring fields. The race-level controls are:
 
 ```text
 race+$2C.w  Pickup centre X
@@ -319,7 +348,7 @@ race+$30.w  Pickup half-width
 race+$60.w  Pit approach Y
 ```
 
-The overlay shows the pickup rectangle directly. Its origin and width can be dragged, and the four values can also be entered numerically. When a pit slot is selected, the overlay also shows the projected approach target formed from that pit's own service X and the shared Pit approach Y.
+The overlay shows the pickup rectangle directly. Current positional authoring uses bounded screen-space sliders for HUD, flag, grid, pickup, pit approach, pit box, PIT board and pit crew positions. Projected values are converted back to the game's underlying coordinate representation internally, preventing ordinary UI editing from placing Race objects off-screen. When a pit slot is selected, the overlay also shows the projected approach target formed from that pit's own service X and the shared Pit approach Y.
 
 The four existing `$16` pit records remain editable:
 
@@ -352,9 +381,11 @@ Older `$68` and `$70` ZIPs may still be opened in the editor for migration. Re-e
 
 WHDLoad test 50 consumes the appended Pitlane words, explicit `+$70.l` Route A/B assignment and `route_settings.bin`.
 
-Editor v0.124 exposes `race+$6C.l` semantically as **Swap Route A/B starting assignment** rather than raw hex. Current export stores the selected `$00000000/$FFFFFFFF` value at `race_setup.bin +$70`.
+Current Race editing also treats the HUD as part of **Revert setup**, and the retail pit-car preview is constrained to the original left/right presentation rather than arbitrary rotation.
 
-### Current v0.124 custom ZIP members
+The editor exposes `race+$6C.l` semantically as **Swap Route A/B starting assignment** rather than raw hex. Current export stores the selected `$00000000/$FFFFFFFF` value at `race_setup.bin +$70`.
+
+### Current custom ZIP members
 
 ```text
 background.bin
@@ -371,6 +402,22 @@ cpu_choices.bin     six bytes
 ```
 
 `template.bin` is no longer exported. `preview.bin` remains the actual MiniMap artwork; WHDLoad test 49/50 synthesises the generic private `$46` descriptor/resource entry and therefore needs no additional editor control.
+
+## Recovery authoring
+
+Recovery editing uses the native 40×28 direction-byte field with single/group rotation and independent Undo/Revert history.
+
+**Auto recovery** derives directions from the current Surface collision boundary, propagates through nearby cells for the selected depth, and now finishes with a border-safety pass: every outer recovery cell is forced to point inward even if it is otherwise non-active.
+
+## View defaults, preferences and mobile
+
+First-load desktop defaults are Backdrop mode, overlays off/folded, Backdrop opacity 100%, fixed viewport off and 300% zoom.
+
+Mobile first-load overrides use fixed viewport on, 100% zoom, hidden waypoint numbers and hidden lower diagnostic/data sections.
+
+`Remember settings on this device` stores UI/View preferences only in browser local storage. It does not persist imported circuits/packages/playlists.
+
+Mode selection and View overlays are independent: switching to another edit mode leaves current overlay choices unchanged; clicking the already-active Foreground/Surface/Waypoints/Recovery/Race mode applies that mode's preferred overlay view.
 
 ## Special Functions
 
@@ -393,6 +440,8 @@ Their metadata/selection groundwork exists; procedural drawing behaviour remains
 
 ## Deferred runtime-memory optimisation
 
-WHDLoad test 47 moved the largest CUSTOM2-only playlist/waypoint/path/presentation scratch buffers into `$96000..$97FFF`; tests 48–50 then removed the obsolete duplicate setup/waypoint/preview work and template machinery. The next size review should focus on consolidating the several small custom-package metadata files rather than repeating the old buffer-relocation work.
+WHDLoad test 47 moved the largest CUSTOM2-only playlist/waypoint/path/presentation scratch buffers into `$96000..$97FFF`; tests 48–50 then removed obsolete duplicate setup/waypoint/preview work and template machinery.
 
-Package consolidation remains a separate architectural decision. Re-measure the compiled Slave after that work before pursuing further size-only optimisation.
+The final cleanup must begin with a fresh compiled-size/zero-run and `ds.*` inventory. The next architectural question is whether the several small metadata sidecars should be consolidated to reduce filename/path/load/validation code. Any further data relocation should be justified by that fresh audit and should reuse the established high-memory workspace rather than recreate already-completed moves.
+
+See [[WHDLoad Deferred Memory Optimisation Brief]] and [[Further Investigation]].

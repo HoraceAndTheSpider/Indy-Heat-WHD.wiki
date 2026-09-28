@@ -404,7 +404,7 @@ So `race+$6C.l` is a **Route A/B Y-sign polarity selector**: it controls which o
 
 Current retail values are `$FFFFFFFF` for Illinois, Indianapolis and Michigan, and `$00000000` for the other physical circuits. Event 11 again reuses Indianapolis.
 
-As of Editor v0.124 / WHDLoad `1.3 test 50`, `race+$6C.l` is explicit custom circuit data. The semantic editor control exposes the behaviour rather than raw hex:
+From Editor v0.124 onward / WHDLoad `1.3 test 50`, `race+$6C.l` is explicit custom circuit data. The semantic editor control exposes the behaviour rather than raw hex:
 
 ```text
 Y >= 0 -> Route A, Y < 0 -> Route B
@@ -417,7 +417,7 @@ The wider A/B/C topology and the fact that route letters are not equivalent to s
 
 ### Current authored custom `race_setup.bin`
 
-Editor v0.124 exports the current `$74` compact setup:
+The current editor exports the `$74` compact setup:
 
 ```text
 +00..+01  race+$28.w laps
@@ -567,7 +567,7 @@ with the horizontal comparison using the strict `< half-width` test.
 
 ### Custom circuit 14 diagnostic evidence
 
-The current development `circuit_14` originated from an Illinois-based editor workspace during early development. Before the `$70` setup format its older `$68` package could not override the Illinois pit-pickup fields. Current v0.124 exports those four values explicitly, together with `$6C`, and WHDLoad test 50 consumes them without assigning the custom circuit a retail runtime identity.
+The current development `circuit_14` originated from an Illinois-based editor workspace during early development. Before the `$70` setup format its older `$68` package could not override the Illinois pit-pickup fields. The current editor exports those four values explicitly, together with `$6C`, and WHDLoad test 50 consumes them without assigning the custom circuit a retail runtime identity.
 
 Several current custom Route-A branch records project inside the inherited Illinois region, including:
 

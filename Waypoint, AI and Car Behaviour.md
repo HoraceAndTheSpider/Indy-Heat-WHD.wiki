@@ -234,7 +234,7 @@ clears the adjacent currently unconsumed descriptor-tail bytes rather than inher
 
 This is the current custom-route model. Therefore the old statement “arbitrary waypoint relocation is impossible” is too broad; the actual lesson is that relocation must reproduce the complete runtime descriptor/link semantics.
 
-`race+$6C.l`, the Route A/B Y-sign polarity selector, is not part of the three route descriptors themselves. Its meaning is settled on [[Race, Car and Pit Runtime Structures#Route A/B Y-sign polarity selector]]. Editor v0.124 stores it explicitly at `race_setup.bin +$70`, and WHDLoad test 50 applies it to the clean custom `$82` record. The user has runtime-tested both polarity states on a custom circuit.
+`race+$6C.l`, the Route A/B Y-sign polarity selector, is not part of the three route descriptors themselves. Its meaning is settled on [[Race, Car and Pit Runtime Structures#Route A/B Y-sign polarity selector]]. The current editor stores it explicitly at `race_setup.bin +$70`, and WHDLoad test 50 applies it to the clean custom `$82` record. The user has runtime-tested both polarity states on a custom circuit.
 
 ## Normal driving direction versus Recovery direction
 

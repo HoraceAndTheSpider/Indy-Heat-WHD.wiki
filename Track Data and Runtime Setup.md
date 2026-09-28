@@ -83,7 +83,7 @@ point at `+2.w` inside the four consecutive resource-directory entries for the s
 
 ## Current `$74` race setup package
 
-Editor v0.124 uses a `$74`-byte `race_setup.bin`. It keeps the established compact race/pit layout, the four proved race-level Pitlane controls, and appends the explicit Route A/B starting-assignment polarity:
+The current editor uses the `$74`-byte `race_setup.bin` introduced at v0.124. It keeps the established compact race/pit layout, the four proved race-level Pitlane controls, and appends the explicit Route A/B starting-assignment polarity:
 
 ```text
 +00..+01  race+$28.w laps

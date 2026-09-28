@@ -6,17 +6,16 @@ This document originally recorded a **future cleanup/optimisation milestone** fo
 
 It is retained as the rationale/audit record for that change and for any smaller cleanup which remains. The custom-track no-inheritance pass is now complete through test 50. This document is **not** an instruction to repeat the completed buffer-relocation work.
 
-The editor still has final features to complete and there are outstanding reverse-engineering investigations which may change:
+The editor is now at **v0.172** and the runtime-facing circuit/package fields are substantially settled. The remaining procedural Special Functions are expected to generate existing authored layers rather than require new WHDLoad sidecars, so they do not by themselves justify delaying a fresh Slave audit.
 
-- package/runtime file sizes;
-- scratch-buffer requirements;
-- active-arena layout;
-- playlist/runtime metadata;
-- pit/race data requirements;
-- presentation/resource sidecars;
-- diagnostic requirements.
+Outstanding work which can still affect the final cleanup includes:
 
-The optimisation pass must therefore be carried out **only after those items are substantially complete**. All sizes and addresses in this document are provisional unless explicitly described as established runtime addresses.
+- any custom-package metadata consolidation decision;
+- final diagnostic requirements;
+- final measured scratch/workspace use;
+- the release low-memory/regression results.
+
+The next optimisation pass should therefore start with **fresh measurements of the current accepted source**, not with assumptions from this historical brief. All sizes and addresses in this document are provisional unless explicitly described as established runtime addresses.
 
 ## Current runtime position
 
@@ -117,10 +116,10 @@ Only CUSTOM2-only data can safely assume the extended BaseMem area without furth
 
 ## Mandatory prerequisites before any further relocation
 
-Do not begin any additional workspace relocation or repacking until the following are true:
+The original “wait for the editor” prerequisite is now largely satisfied. Before any additional workspace relocation or repacking, confirm the following against the current accepted source:
 
-1. The final planned editor features affecting runtime/package data are substantially complete.
-2. The remaining relevant reverse-engineering investigations are complete enough that no obvious new runtime buffers or sidecars are expected.
+1. Planned editor features which could change runtime/package data are substantially complete. Procedural drawing functions which only generate existing layer payloads do not block this.
+2. Remaining reverse-engineering work is narrow enough that no obvious new runtime buffers or sidecars are expected.
 3. The current accepted WHDLoad source has been identified explicitly by test number.
 4. The accepted source has been compiled and runtime-tested before cleanup.
 5. A fresh measurement of the compiled Slave has been made.
