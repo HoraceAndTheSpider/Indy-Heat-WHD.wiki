@@ -1,6 +1,6 @@
 # Race, Car and Pit Runtime Structures
 
-Updated: 26 September 2026
+Updated: 6 October 2026
 
 This page records established race, grid-car, driver and pit runtime structures.
 
@@ -692,6 +692,16 @@ screen Y < $7E   middle
 else             near
 ```
 
+The normal selector is runtime `$AB24`, called from the main car update at `$A728`. It writes the selected frame to live car `+$21E.w` from heading byte `+$272.b` and projected Y `+$218.w`:
+
+```text
+frame = (((heading + 4) & $FF) >> 3) + 40
+if projectedY >= $38: frame += 112
+if projectedY >= $7E: frame += 112
+```
+
+Therefore the normal handler cannot select the `$38` relative ranges `0..39` or `72..111`; those are reserved for alternate car-representation/animation paths.
+
 Colour order:
 
 ```text
@@ -702,6 +712,17 @@ Colour order:
 ```
 
 The graphical descriptor/data format is documented in detail on [[Race Presentation and Graphics Resources]].
+
+### Grass / gravel tyre-spray contact effect
+
+The car also owns four small contact structures used by the surface/tyre path. These are treated as the four wheel/tyre contact points. Resource `$09` is selected from this processing when a tyre contact is on either slowdown surface:
+
+```text
+Surface 2  Slowdown A - Grass
+Surface 3  Slowdown B - Gravel Trap
+```
+
+`$09` contains eight heading-dependent groups of seven frames. The effect is emitted periodically rather than on every update, producing the grass/gravel tyre spray seen when a car leaves the normal track surface. The graphics-bank details and heading selector are documented on [[Race Presentation and Graphics Resources]].
 
 ## Custom route descriptor handling
 

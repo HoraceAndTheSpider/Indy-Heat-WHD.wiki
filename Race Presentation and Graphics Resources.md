@@ -1,6 +1,6 @@
 # Race Presentation and Graphics Resources
 
-Updated: 27 September 2026
+Updated: 6 October 2026
 
 This page is the canonical reverse-engineering reference for Indy Heat race and presentation graphics. It records resource identities, binary layouts, palettes, frame ranges and the selectors used by the original game so that later work does not need to re-extract or re-identify the same data.
 
@@ -16,15 +16,15 @@ Current established meanings:
 | `$06` | Car damage/debris effects | 64 | strong data/visual evidence |
 | `$07` | Damaged-car smoke plume | 11 | strong data/visual evidence; exact consumer link still narrow/unresolved |
 | `$08` | PIT-board attendants | 64 | established; four 16-frame colour families |
-| `$09` | unresolved race-object bank | 56 | unresolved; tracked only on [[Further Investigation]] |
+| `$09` | Grass / gravel tyre spray | 56 | established; eight directional seven-frame groups, generated from tyre-contact processing on slowdown surfaces |
 | `$0A` | High-damage car-on-fire overlay | 33 | user-confirmed in game |
-| `$0B` | Out-of-fuel overlay | 26 | user-confirmed in game; exact internal grouping not fully named |
-| `$0C` | unresolved race-object bank | 25 | unresolved; tracked only on [[Further Investigation]] |
+| `$0B` | Out-of-fuel overlay | 26 | user-confirmed in game; primary out-of-fuel presentation bank |
+| `$0C` | Out-of-fuel smoke / effect bank | 25 | project-owner confirmed; companion effect bank to `$0B` |
 | `$0D` | Speedometer | 17 | user-confirmed in game |
-| `$0E` | Speedometer / pit-status overlay | 6 | user-confirmed association; exact default/restoration role remains partly inferred |
+| `$0E` | PIT notice boards / HUD refresh | 6 | established; frames 0..2 are CAR OK / PIT NOW! / GAS'N CAR notices, frames 3..5 are solid refresh blocks |
 | `$0F` | Flag man / starting gun | 36 | established |
 | `$10` | Driver / face presentation bank A | 44 | established; five planes |
-| `$11` | Driver / face presentation bank B | 44 | established; five planes; mostly mirrored companion to `$10` |
+| `$11` | Driver / face presentation bank B | 44 | established; five planes; corresponding opposite-facing companion to `$10` |
 | `$38` | Racing cars | 336 | established; descriptor-driven two-plane frames |
 
 The earlier interpretation of `$10/$11` as racing-car banks is wrong. The actual racing cars are resource `$38`.
@@ -175,15 +175,7 @@ Earlier tentative manual visual annotations used a different count and are super
 
 ### Relationship between `$10` and `$11`
 
-For **38 of the 44 IDs**, `$11` is an exact horizontal pixel mirror of `$10`.
-
-The six non-simple-mirror IDs are:
-
-```text
-04 05 13 15 26 37
-```
-
-The exact presentation/state distinction represented by those six differences remains unresolved and is kept on [[Further Investigation]]. The identity of the resources themselves does not: `$10/$11` are driver/face graphics.
+`$10` and `$11` are corresponding opposite-facing presentation portraits for the same 44 driver IDs. Most pairs are exact horizontal mirrors. A small number are hand-redrawn on the opposite-facing bank to accommodate the artwork rather than being mechanically mirrored; they remain directly comparable paired portraits and do not represent a separate driver state.
 
 ### Driver-sex selector link
 
@@ -217,7 +209,8 @@ Unlike the generic BOB banks, `$38` does not contain a 12-byte header per frame.
 bytes per row   4          ; 2 bytes × 2 planes
 frame bytes     height * 4
 source 0        transparent
-source 1..3     three visible shades
+source 1        shared black tyre/detail pixels
+source 2..3     selected body-colour shades
 ```
 
 Walking all 336 descriptors and consuming `height * 4` bytes per frame reaches **exactly `$32A8`**. The next descriptor is the zero sentinel.
@@ -251,7 +244,7 @@ middle   152..183
 near     264..295
 ```
 
-Each contains exactly 32 rotations. The contact sheet below shows actual decoded `$38` frames in the verified race palette; every fourth rotation is shown from each normal band, followed by the four established colour selections.
+Each contains exactly 32 rotations. The contact sheet below shows actual decoded `$38` frames in the verified race palette; every fourth rotation is shown from each normal band, followed by the four established colour selections. The corrected decode preserves the shared black tyre/detail pixels.
 
 ![Actual decoded racing-car frames from resource $38](images/cars_38_normal_examples.png)
 
@@ -269,7 +262,36 @@ screen Y < $7E   -> middle
 otherwise        -> near
 ```
 
-The other 80 frames in each 112-frame perspective block are real `$38` data but their precise gameplay grouping is not yet classified; that is retained only on [[Further Investigation]].
+### Original normal-car selector
+
+The original-game selector is now traced directly. The main car update path calls the selector at runtime `$AB24` from `$A728`. In the ordinary race-camera path it operates on these live car-object fields:
+
+```text
+car+$218.w  projected screen Y used for perspective
+car+$21E.w  selected `$38` frame index
+car+$272.b  heading byte used for normal rotation
+```
+
+The effective code is:
+
+```text
+frame = (((car+$272.b + 4) & $FF) >> 3) + 40
+
+if car+$218.w >= $38:
+    frame += 112
+if car+$218.w >= $7E:
+    frame += 112
+
+car+$21E.w = frame
+```
+
+This proves that the ordinary car handler selects only `40..71`, `152..183` or `264..295`. The two remaining 40-frame ranges in each perspective block (`+0..39` and `+72..111`) are **not** a small offset or alternate branch inside the normal heading selector. They belong to alternate car-representation/animation state paths which bypass or replace this normal frame choice. Static appearance alone can therefore look like an ordinary car at another angle even when the frame belongs to a special state.
+
+The exact state-to-range mapping for those two 40-frame groups remains the only open `$38` classification. Collision/bump/spin/recovery use is plausible from their appearance and separation from the normal selector, but is not yet labelled as code-proven.
+
+The following neutral review sheet samples matching relative slots across far/middle/near perspectives from both non-normal ranges. It is an identification aid only; no gameplay labels are baked into the image.
+
+![Representative non-normal $38 far/middle/near triplets](images/cars_38_non_normal_sample_triplets.png)
 
 ### Car colour selection
 
@@ -282,13 +304,13 @@ Colour is independent of the 32-way rotation/perspective frame:
 3  blue
 ```
 
-The two-plane sprite supplies source values `0..3`; 0 is transparent and `1..3` are mapped to the selected three visible shades. The corresponding race-palette family bases are:
+The two-plane sprite supplies source values `0..3`. Source `0` is transparent. Source `1` is the shared black tyre/detail colour and must remain race-palette index `1` (`$000`). Only source values `2` and `3` use the selected player body-colour family. The corresponding family bases used by the renderer are:
 
 ```text
-red         28
-grey/white   4
-yellow      20
-blue        12
+red         28   ; source 2/3 -> palette 30/31
+grey/white   4   ; source 2/3 -> palette 6/7
+yellow      20   ; source 2/3 -> palette 22/23
+blue        12   ; source 2/3 -> palette 14/15
 ```
 
 Normal racing direction comes from the car/route heading used by the vehicle renderer. The separate recovery-direction grid is not the normal `$38` rotation source.
@@ -367,6 +389,24 @@ frame      = familyBase + (driver+$1B ? 8 : 0) + animationPhase
 
 `driver+$1B = 1` is now confirmed to correspond to the female-driver table documented above. It is a driver presentation property, not a circuit or pit-location parameter.
 
+
+## `$0E` PIT notice boards / HUD refresh
+
+Resource `$0E` contains six generic BOB frames. Their practical meanings are now settled from the in-game presentation:
+
+```text
+frame 0  CAR OK      ; pitting not required
+frame 1  PIT NOW!    ; fuel/damage condition requires a pit stop
+frame 2  GAS'N CAR   ; car is in the pits being serviced
+frame 3  solid red refresh block
+frame 4  solid grey refresh block
+frame 5  solid blue refresh block
+```
+
+The three solid-colour frames are presentation refresh/fill objects used with the HUD rather than separate gameplay messages. The decoded sheet is retained as visual evidence.
+
+![Decoded resource $0E frames](images/resource_0e_speedometer_pit_status.png)
+
 ## `$0F` flag man / starting-gun bank
 
 `$0F` is a **36-frame** generic four-plane BOB bank. The complete decoded bank is shown below with its original zero-based frame numbers.
@@ -374,6 +414,33 @@ frame      = familyBase + (driver+$1B ? 8 : 0) + animationPhase
 ![Actual decoded flag-man / starting-gun frames from resource $0F](images/flag_man_0f_frames.png)
 
 The frame sequence visibly contains the flag-man/start presentation and the smaller later states used by the same race-presentation object. The complete bank is retained here as visual evidence rather than reducing it to a guessed textual animation description.
+
+## `$09` grass / gravel tyre spray
+
+Resource `$09` is now identified as the small tyre-spray effect generated while a car runs over the two slowdown surfaces:
+
+```text
+Surface class 2  Slowdown A - Grass
+Surface class 3  Slowdown B - Gravel Trap
+```
+
+The 56 frames are not one long animation. Runtime selection divides the bank into eight directional groups of seven frames:
+
+```text
+direction  = ((heading + $10) & $FF) >> 5
+firstFrame = direction * 7
+frames     = firstFrame .. firstFrame+6
+```
+
+The trigger sits in the car's tyre/wheel contact processing. The four contact structures are the four wheel/tyre contact points; the effect is emitted periodically while the relevant tyre contact is on Grass or Gravel Trap. This matches the practical in-game behaviour, including the grass circuit edge and top gravel trap on Illinois.
+
+![Decoded resource $09 grass / gravel tyre-spray frames](images/resource_09_grass_gravel_tyre_spray.png)
+
+## `$0B/$0C` out-of-fuel presentation
+
+The out-of-fuel presentation uses two related generic BOB banks. `$0B` is the established primary out-of-fuel overlay and `$0C` is the companion smoke/effect bank. The latter had drifted back to an unresolved label in an earlier Wiki revision; project-owner visual confirmation restores the settled interpretation.
+
+![Decoded resource $0C out-of-fuel smoke/effect frames](images/resource_0c_out_of_fuel_smoke.png)
 
 ## Other identified race-object banks
 
@@ -384,13 +451,8 @@ The following identities are already useful enough to retain even though not eve
 | `$06` | 64 | car damage/debris effects |
 | `$07` | 11 | damaged-car smoke plume |
 | `$0A` | 33 | high-damage car-on-fire overlay |
-| `$0B` | 26 | out-of-fuel overlay |
 | `$0D` | 17 | speedometer |
 | `$0E` | 6 | speedometer / pit-status overlay |
-
-Resources `$09` and `$0C` remain intentionally unnamed until their consumers or in-game identity are proved. They are listed only on [[Further Investigation]] rather than being given speculative labels here.
-
-Their decoded review contact sheets have **not yet been produced**. The next graphics task is to render correctly coloured zero-based sheets for `$09` (56 frames) and `$0C` (25 frames) from the original resource data for project-owner visual identification before assigning names.
 
 ## Settled findings that should not be re-researched
 
@@ -401,6 +463,8 @@ $38      actual racing-car bank
 $10/$11  driver/face banks, not cars
 $05      four 76-frame pit-crew families with two 6-frame accident sequences
 $08      four 16-frame PIT-board families: +0..7 male, +8..15 female
+$09      grass / gravel tyre-spray bank; 8 directions x 7 frames
+$0B/$0C out-of-fuel overlay + companion smoke/effect banks
 $0F      flag man / starting-gun bank
 +$1B     female-driver presentation flag used by $08 selection
 ```

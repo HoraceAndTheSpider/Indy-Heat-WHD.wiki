@@ -1,6 +1,6 @@
 # Further Investigation
 
-Updated: 27 September 2026
+Updated: 6 October 2026
 
 This is the single Wiki page for unresolved work. Settled findings must be moved to the relevant subject/data page and removed from here. Do not create additional “research backlog”, “unknowns”, “future investigation” or equivalent pages.
 
@@ -8,7 +8,7 @@ This is the single Wiki page for unresolved work. Settled findings must be moved
 
 The project is now close to the point where the remaining work is narrow rather than exploratory. The main outstanding areas are:
 
-1. visual identification / final classification of the remaining race graphics;
+1. final classification of the remaining secondary race-graphics questions;
 2. procedural **Special Functions** and the intended authoring workflow;
 3. final WHDLoad/package/size cleanup and any worthwhile remaining data relocation;
 4. final release regression/low-memory checks.
@@ -17,29 +17,40 @@ The project is now close to the point where the remaining work is narrow rather 
 
 The major graphics locations, formats, palettes and normal selectors are settled on [[Race Presentation and Graphics Resources]].
 
-### Resources `$09` and `$0C`
-
-These are the two obvious unidentified race-object banks:
+Resources `$09` and `$0C` are now settled and documented on [[Race Presentation and Graphics Resources]]:
 
 ```text
-$09  56 frames
-$0C  25 frames
+$09  Grass / gravel tyre spray; 8 directions x 7 frames; slowdown-surface tyre contact effect
+$0C  Out-of-fuel smoke / companion effect bank to $0B
 ```
 
-The next action should be **visual, not speculative**: generate correctly coloured zero-based contact sheets from the original decoded resources and give them to the project owner for identification. Those review sheets have not yet been produced, so the visual identification step remains genuinely outstanding.
-
-Once visually identified, trace consumers only as far as needed to confirm the runtime/state meaning and then move the settled identity to [[Race Presentation and Graphics Resources]].
+Do not return either bank to an unidentified state unless new runtime evidence directly contradicts these mappings.
 
 ### Other graphics classifications still open
 
-- classify the 80 non-normal-driving `$38` frames inside each 112-frame perspective block (`+0..39` and `+72..111` relative to each block);
-- determine the exact presentation/state distinction between `$10` and `$11`, particularly why IDs `04,05,13,15,26,37` are not simple mirrors;
+The remaining items divide naturally into **visual-confirmation work** and **code-trace-only work**.
+
+Most useful for project-owner visual confirmation:
+
+- classify the two alternate `$38` 40-frame groups (`+0..39` and `+72..111`) by their exact car-state consumers. The normal selector at `$AB24` is now code-proven to use only relative `40..71`, so these ranges belong to alternate car-representation/animation paths rather than ordinary heading selection;
+
+Primarily code-trace questions rather than visual-identification blockers:
+
 - tie the established `$07` damaged-car smoke bank to its exact consumer/state;
-- name the internal grouping of the established `$0B` out-of-fuel bank if useful;
-- settle the exact default/restoration role of the established `$0E` speedometer/pit-status bank;
+- name the internal grouping of the established `$0B` out-of-fuel bank if it provides practical value;
 - explain the nearby transient live-driver path which copies `+$17` into the confirmed female-presentation byte `+$1B` and then clears `+$17`.
 
-Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, the established `$05/$08` frame families, Pit Side, or the confirmed female-driver lookup.
+$10/$11` are corresponding opposite-facing portraits; hand-redrawn flip variants are settled and are not a separate state. Do not re-investigate whether `$38` is the racing-car bank, whether `$10/$11` are faces, `$09` is grass/gravel tyre spray, `$0C` is the out-of-fuel companion effect bank, the established `$05/$08` frame families, Pit Side, or the confirmed female-driver lookup.
+
+## Audio/resource identification
+
+The main audio locations are no longer completely unknown:
+
+- resource `$01` decompresses to 182,004 bytes, begins with `BIGRUN` and contains tracker-style instrument/sample names; it is the strong lead for the main music data;
+- resource `$51` decompresses to 26,308 bytes, begins with `BIGRUNHISCORE` and contains another tracker-style instrument/sample set; it is the strong lead for the high-score music;
+- resources `$24..$37` are referenced by an original runtime audio table adjacent to `$D0D0`, with per-entry playback values. `$30` appears twice with different playback values. Many of these resources use a `KLUD` + output-length wrapper rather than File Imploder, while others in the same table are Imploder resources.
+
+The worthwhile remaining audio work is therefore identification rather than location: extract/listen to `$24..$37` as individual sound effects, and only reverse the exact music-player format for `$01/$51` if editor/runtime work would benefit from it.
 
 ## Runtime-test the experimental per-route sequence squash
 

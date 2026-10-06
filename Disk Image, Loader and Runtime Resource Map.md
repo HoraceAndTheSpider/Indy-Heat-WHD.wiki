@@ -12,10 +12,14 @@ The authoritative retail image in the repository is:
 whdload/data/Disk.1
 size: 901,120 bytes
 Amiga DD sectors: 1,760 × 512 bytes
-Git blob: c072bbacb3dd1d7ee5759e2ecdce2df7cca3cb61
+Git blob: not treated as invariant; championship/save writes may legitimately change the image
 ```
 
 Although it is a standard-size ADF, the game treats it largely as a raw-sector resource store.
+
+The current WHDLoad slave deliberately preserves the original game's sector write path. A write request reaches `resload_SaveFileOffset` against `Disk.1`, using a byte length of `sectorCount * 512` and a byte offset of `sector * 512`. Championship/result persistence can therefore change the repository/user copy of `Disk.1` without changing executable or resource content.
+
+For reverse-engineering comparisons, do **not** use the whole-file Git SHA as a structural fingerprint. Compare the relevant sector range, resource-directory entry or decompressed resource instead. A future Slave refinement may redirect the saved block to a separate high-score/results file, but that is not the current implementation.
 
 
 Sector geometry is conventional Amiga DD:
@@ -114,6 +118,21 @@ Each entry is:
 ```
 
 The current parser also has a structural fallback locator, but `$3C6A/$4C6A` is the stable retail-build location.
+
+## Located music and sound resources
+
+Audio is resource-backed rather than absent from the Disk.1 model. Current narrow findings are:
+
+```text
+$01  182,004 bytes  starts "BIGRUN"
+$51   26,308 bytes  starts "BIGRUNHISCORE"
+```
+
+Both contain tracker-style instrument/sample names (`ST-..`, drum/hat/bass-style labels), making them the strong leads for the main and high-score music data respectively. Their exact player/module format has not yet been documented because no current editor/runtime task depends on it.
+
+The original executable also contains an audio resource table adjacent to runtime `$D0D0` which references resources `$24..$37` with playback values; resource `$30` appears twice with different values. This is the main sound-effect/sample family. Storage is mixed: many entries begin with a `KLUD` header followed by an output length matching the resource entry, while others in the same audio table use the normal Imploder resource path.
+
+This settles **where** the main music and sound-effect data live. Individual `$24..$37` effect names and the exact `$01/$51` music format remain optional identification work on [[Further Investigation]], not a reason to rescan Disk.1.
 
 ## Relevant original loader addresses
 

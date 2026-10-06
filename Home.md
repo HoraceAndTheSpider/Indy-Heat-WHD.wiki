@@ -6,11 +6,11 @@ Its primary purpose is to preserve **settled data mappings, runtime behaviour, b
 
 **Authority:** current GitHub `master`, current pushed wiki, checked-in tests and the latest explicit runtime-tested handover. Live Amiga/FS-UAE behaviour is the acceptance result where a static assumption disagrees with runtime evidence.
 
-## Current state — 27 September 2026
+## Current state — 6 October 2026
 
-Current runtime-tested WHDLoad development milestone is **1.3 test 50**.
+Current checked-in WHDLoad development milestone is **1.3 test 51**.
 
-Current editor line is **v0.172**. Recent editor work has concentrated on final authoring usability rather than changing the game-data contract: shared palette/stencil tools, live/bounded Race editing, route refactor/incremental waypoint authoring, A/B copy tools, Auto Recovery border handling, cleaner defaults/mobile interaction and independent edit-mode versus View-overlay behaviour.
+Current editor line is **v0.189**. Recent editor work has concentrated on final authoring usability rather than changing the game-data contract: shared palette/stencil tools, live/bounded Race editing, route refactor/incremental waypoint authoring, A/B copy tools, Auto Recovery border handling, cleaner defaults/mobile interaction and independent edit-mode versus View-overlay behaviour.
 
 The custom runtime keeps the established **2–20 authored lap** policy, supports compact IHPL championships and circuit IDs **0–99**, and uses explicit custom circuit data rather than retaining a retail runtime parent/template.
 
@@ -53,6 +53,7 @@ Do not restart the following work unless current code/data or a new runtime obse
 - race graphics resource `$38` as the racing-car bank;
 - `$10/$11` as 44-entry driver/face banks;
 - `$05` pit-crew and `$08` PIT-board family/frame mapping;
+- `$09` as the Grass/Gravel Trap tyre-spray bank and `$0C` as the out-of-fuel companion smoke/effect bank;
 - Gasoline Alley/presentation palette mapping used by the face graphics;
 - explicit `$74` race setup, `route_settings.bin` and CPU Choices runtime application;
 - removal of `template.bin` and retail-template inference for `circuit_10+`.
@@ -63,7 +64,7 @@ When implementation can proceed from a documented finding, use the documented fi
 
 The intentionally open work is summarised on [[Further Investigation]]. In practical terms the remaining project milestones are now:
 
-- identify/classify the small remaining race-graphics questions, beginning with visual review of resources `$09` and `$0C`;
+- classify the remaining secondary race-graphics questions, led by the non-normal `$38` frames and the six non-mirror `$10/$11` driver pairs;
 - implement the procedural Special Functions authoring workflow;
 - carry out the final WHDLoad/package/size cleanup from fresh measurements;
 - perform the final release regression and low-memory checks.
