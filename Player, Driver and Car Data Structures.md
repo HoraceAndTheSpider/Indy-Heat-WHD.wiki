@@ -1,0 +1,248 @@
+# Player, Driver and Car Data Structures
+
+Updated: 8 October 2026 — **second, code-traced investigation pass (player records and upgrade descriptors)**.
+
+This is the canonical reference for the original game's static driver identity, four player records, upgrade-family descriptors, and their relationship to the currently processed car. The race (`$82`) and pit (`$16`) structures are **separate** and already documented in [[Race, Car and Pit Runtime Structures]]. The original code addresses below are **runtime addresses**; subtract `$1000` to locate them in the `$1206A`-byte decompressed main image in `Disk.1`. Values are derived from that image, not from editor assumptions.
+
+## Confirmed division of responsibility
+
+| Object | Basis | Current confidence |
+|---|---|---|
+| Driver identity | Zero-based portrait ID `0..43`, two banks `$10/$11`, and 44-byte female lookup at runtime `$7AF8` | Confirmed |
+| Four live player records | `A6+$3DDA`, `A6+$3EFE`, `A6+$4022`, `A6+$4146`; **stride `$124`** | **Now source-proven** |
+| Active menu/shop player | `A4`, often obtained via pointer `A5+$232.l` or by direct `LEA` of one of the four `A6` offsets | Source-proven at cited call sites |
+| Upgrade/purchase records | **Eight `$16`-byte descriptors** at `player+$74..+$123`; six selectable CPU-upgrade families, two auxiliary descriptors | **Now source-proven** |
+| Active vehicle's player association | The car-initialisation code stores an `A4` player pointer at `A5+$2E6.l` | Source-proven for this code path; do not assume `A5` is a permanent independent four-car array |
+| Live car working fields | A5-relative positions, sprite, pit and route working fields reaching beyond `+$318` | Selected fields confirmed; overall allocation / ownership still open |
+
+Do not equate equal-numbered offsets belonging to `race`, `player`, `pit`, and the A5-relative vehicle context. In particular, `race+$6C.l` is the Route A/B polarity selector while the vehicle's own `+$6C.l` is world-Y.
+
+## 1. Driver selection: what is actually static?
+
+The established zero-based IDs `0..43` select corresponding five-plane portraits in resources `$10` and `$11`. The original executable has a **44-byte female-presentation lookup** at:
+
+```text
+main +$6AF8 = runtime $7AF8
+length $2C (44 bytes)
+```
+
+It has value `1` for IDs `03, 04, 05, 08, 09, 13, 19, 22, 28, 37, 40, 43`, and zero for all other IDs. The known hand-drawn non-mechanical portrait flips are artwork variants, not a new driver-record type. See [[Race Presentation and Graphics Resources]].
+
+The original selector at runtime `$7AE0..$7AF7` reads the **chosen ID from the current player record** and writes the derived presentation byte into that same record:
+
+```asm
+; effective code at runtime $7AE0
+MOVEA.L  $0232(A5),A4        ; current player selected by the menu
+MOVE.W   $0016(A4),D0        ; zero-based chosen portrait/driver ID
+BSR.S    female_lookup       ; helper at $7AF0
+MOVE.B   D0,$001B(A4)        ; PIT-board gender/presentation flag
+RTS
+
+female_lookup:               ; runtime $7AF0
+MOVE.B   ($06,PC,D0.W),D0    ; indexes bytes beginning at runtime $7AF8
+EXT.W    D0
+RTS
+```
+
+The original player-initialisation code at runtime `$9F60` independently repeats the `player+$16 -> $7AF0 -> player+$1B` relationship. Thus **`+$16` and `+$1B` are genuinely fields of the same `$124` player record**, not merely unrelated presentation offsets which happened to share a register.
+
+An original-game path also copies `player+$17` into `player+$1B` and clears `+$17`. `+$17` remains a **transient override with unproven higher-level meaning**. Do not label it a second permanent sex field.
+
+**Static-DRIVER conclusion:** The 44-element identity/presentation lookup is proven. No separate **44 × N-byte static gameplay DRIVER-statistics table** is established by these traced paths. The four mutable player records must not be mistaken for 44 static records. Locating any further static driver metadata requires an actual reader/initialiser trace, not inference from the portrait count.
+
+## 2. The four player records: address and stride
+
+Four original routines explicitly construct the same four `A6`-relative player bases. The CPU shop iterator at runtime `$748A` is particularly clear:
+
+```asm
+; original instruction sequence at runtime $748A
+LEA      $3DDA(A6),A4       ; player 0 (red)
+BSR.S    shop_player
+LEA      $4146(A6),A4       ; player 3 (blue)
+BSR.S    shop_player
+LEA      $4022(A6),A4       ; player 2 (yellow)
+BSR.S    shop_player
+LEA      $3EFE(A6),A4       ; player 1 (grey/white)
+; fall through to shop_player
+```
+
+| Player / colour | A6-relative base | Gap from preceding address |
+|---|---:|---:|
+| 0 — red | `$3DDA` | — |
+| 1 — grey/white | `$3EFE` | `$124` |
+| 2 — yellow | `$4022` | `$124` |
+| 3 — blue | `$4146` | `$124` |
+
+The contiguous four-player range is therefore `A6+$3DDA .. A6+$4269`, four records of `$124` bytes each. **This proves record stride in this global context**, but not an independently allocated C-style `DRIVER` table.
+
+Other code visits these records in a different order for on-screen, HUD and race work. Player colour/order is not necessarily the order of subroutine calls.
+
+At runtime `$9DFC..$9F5F`, the original initialiser uses these four bases and writes distinct initial data. At `player+$10.l` it writes the literal four-byte tokens `HAM\0`, `NOZ\0`, `LIZ\0`, and `CPU\0`, respectively. These are **default player/name bytes**, not the 44 possible chosen portrait identities. Adjacent per-player fields are initialised too, but their gameplay semantics should be assigned only from their actual consumers.
+
+### Confirmed or directly observed player-relative fields
+
+| Field | Width | Interpretation | Original evidence |
+|---|---:|---|---|
+| `+$10` | long / 4 chars | Default name token `HAM`, `NOZ`, `LIZ`, `CPU` written in player initialiser | `$9E2E/$9E8A/$9EF0/$9F30` region |
+| `+$16` | word | Chosen 0–43 driver/portrait index | `$7AE4`, `$9F60` |
+| `+$17` | byte | Transient source/override for `+$1B`, meaning beyond assignment unconfirmed | Previously traced presentation path |
+| `+$1B` | byte | Male/female presentation selector, derived through `$7AF0` | `$7AE8`, `$9F68` |
+| `+$20` | long pointer | Pointer dereferenced by shop/selection input path; pointed-to structure not fully mapped | `$7E86`, `$7EAD` |
+| `+$42` | word | Average MPH of completed race | Championship statistics path, [[Race, Car and Pit Runtime Structures]] |
+| `+$44` | word | Accumulated per-race average MPH | Same; final average near `$8EC4` |
+| `+$46` | word | Championship points | Same |
+| `+$4C` | word | **Spendable shop cash** (decremented when buying an upgrade) | `$74B7..$74BF` |
+| `+$5F` | byte | **Automatic-purchase gate** (zero enters repeated CPU chooser at `$7DC2`) | `$74A0` |
+| `+$74..+$123` | eight records × `$16` | Upgrade and auxiliary-family descriptors | `$7E02..$7E51`, `$9F6C..$A0B6` |
+
+`+$00..+$0F`, `+$14..+$15`, `+$18..+$1A`, `+$1C..+$1F`, other `+$21..+$73` offsets and many values initialised at `$9DFC..$9F5F` are not comprehensively classified. This is **unknown semantics**, not free memory or empty space. The address/stride proof does not establish the meaning of every field in the `$124` record.
+
+## 3. Upgrade family records: eight `$16`-byte entries
+
+Six entries are the actual Gasoline Alley CPU-chooser candidates, in established order. **The player has two additional records of the same stride** after Engine. The existence of eight entries is now source-proven by the consecutive initialiser's `+$82..+$11C` ID fields and `+$78..+$112` purchase increments. The CPU chooser at `$7DC2` selects only the first six.
+
+| Slot | Player-relative base | Function | Initial price at `+2` | Initial per-purchase increment at `+4` | Initial ID at `+$0E` |
+|---:|---:|---|---:|---:|---:|
+| 0 | `$74` | Turbos | 30 | 10 | 1 |
+| 1 | `$8A` | Brakes | 30 | 1 | 2 |
+| 2 | `$A0` | Tyres | 40 | 1 | 3 |
+| 3 | `$B6` | Crew | 40 | 1 | 4 |
+| 4 | `$CC` | MPG | 50 | 1 | 5 |
+| 5 | `$E2` | Engine | 50 | 1 | 6 |
+| 6 | `$F8` | **Additional auxiliary descriptor — purpose not yet assigned** | -1 | 1 | 7 |
+| 7 | `$10E` | **Additional auxiliary descriptor — purpose not yet assigned** | -2 | 1 | 8 |
+
+The negative initial `+2` values in slots 6/7 are **source facts**; their intended special handling is not yet proven. In particular, they must **not** be exposed as two further purchasable CPU upgrades without consumer evidence.
+
+### Within each `$16` entry
+
+| Relative byte(s) | Width | Established use / evidence | Confidence |
+|---|---:|---|---|
+| `+00..+01` | word | Current upgrade amount; CPU chooser reads this as unsigned word | Proved: `$7E54`; shop changes it at `$74B3` |
+| `+02..+03` | word | Purchase price; deducted from `player+$4C` | Proved: `$74B9` |
+| `+04..+05` | word | Amount added per purchase; level calculation divisor | Proved: `$74B0`, `$7E56`, `$7FA9` |
+| `+06..+0D` | 8 bytes | Two longwords copied from original-game static tuning tables during initialisation | Observed initialisation near `$A052..$A0B6`; **field meanings need consumers** |
+| `+0E..+0F` | word | Entry ordinal 1..8 | Proved values at `$9F94..$9FC0`; interpretation as type ID is likely |
+| `+10..+11` | word | Per-entry initial constants, including `$039F..$03AE`, `$08DF..$08EE` | Proved values at `$9FC4..$9FEE`; **purpose unknown** |
+| `+12..+15` | long | Some original entries receive pointers/addresses in the `$D0CC..$D0F0` region | Observed at `$A018..$A054`; **consumer meaning unknown** |
+
+The exact row uses `$16`-byte stride. The eight rows therefore occupy **`player+$74` through `player+$123`**, ending precisely at the established `$124` player stride. This is a structural cross-check of the player layout, not evidence that all eight rows are gameplay upgrades.
+
+### Source-code proof: choosing the six actual upgrades
+
+The candidate dispatch at runtime `$7E02..$7E52`, called from `$7DC2`, sets `A0` to one of six player-local descriptor bases and `D3` to the corresponding race weight:
+
+```asm
+; representative instructions from original $7E02 onwards
+MOVEQ    #0,D2
+LEA      $0074(A4),A0
+MOVE.W   $0050(A3),D3     ; race+$50, Turbos
+; ... same pattern for $8A/$52, $A0/$54, $B6/$56,
+;                      $CC/$58, $E2/$5A
+```
+
+`A3` is loaded from `A6+$3DD6` at runtime `$7DC2` and refers to the **upcoming race record**; `A4` is the current **player record**. This confirms the two independent data planes: six **race weights** versus six **player upgrade amounts**.
+
+At runtime `$7E54..$7E61`, the candidate scoring calculation is:
+
+```asm
+MOVEQ    #0,D4
+MOVE.W   (A0),D4          ; current upgrade amount
+DIVU.W   $0004(A0),D4     ; whole level = amount / purchase increment
+MOVEQ    #11,D5
+SUB.W    D4,D5
+MULU.W   D5,D3            ; raceWeight * (11 - current level)
+```
+
+The separate eligibility calculation around `$7FA5..$7FB9` uses the **post-purchase** prospective amount, the same increment, and the cap of ten levels. This prevents another purchase when the candidate would exceed the permitted ten-step range. These computations use the first six descriptors only; do not restart the already settled upgrade weight ordering or deterministic chooser interpretation.
+
+### Source-code proof: purchase, cash, and repeat
+
+The CPU shop loop around runtime `$74A0..$74C2` is direct evidence for three field meanings:
+
+```asm
+; original logic, reduced to the decisive instructions
+TST.B    $005F(A4)       ; automatic-purchase gate
+BNE.S    return
+loop:
+MOVE.L   A4,-(SP)
+BSR      $7DC2           ; result: selected upgrade descriptor A0, or 7
+MOVEA.L  (SP)+,A4
+SUBQ.W   #7,D0
+BEQ.S    return
+MOVE.W   $0004(A0),D0    ; purchase increment
+ADD.W    D0,(A0)         ; increase selected player's upgrade amount
+MOVE.W   $0002(A0),D0    ; current purchase price
+SUB.W    D0,$004C(A4)    ; deduct spendable cash
+BRA.S    loop            ; choose again if another upgrade is possible
+```
+
+The current source shows shop affordability gates by price class (30/40/50). Whether and how prices are ever varied during a championship is a **separate question**; this trace establishes their initial values and immediate deduction.
+
+## 4. Connecting a player record to the active vehicle
+
+Race-car initialisation around runtime `$A170..$A19A` selects one of the four player bases and stores its address in the active A5-relative working context:
+
+```asm
+; representative original sequence at runtime $A170
+LEA      $3DDA(A6),A4     ; player 0
+; other branches choose $4022, $3EFE, or $4146
+MOVE.L   A4,$02E6(A5)    ; selected player's record for this vehicle pass
+MOVE.W   D0,$0278(A5)    ; player/colour index 0..3
+```
+
+The same routine sets `D3` to `0`, `$16`, `$2C`, or `$42` corresponding to the four player branches before setting up further on-track state. **Do not label that stride as the player-record stride:** `$16` is used here in the car/pit association path and is distinct from the `$124` player record size.
+
+More proof of the pointer's use follows near runtime `$A260`:
+
+```asm
+MOVEA.L  $02E6(A5),A4
+MOVE.W   $00E2(A4),D0    ; read this player's Engine descriptor current amount
+ADDI.W   #$000C,D0
+MOVE.W   D0,$024A(A5)
+MOVE.W   D0,$024C(A5)
+```
+
+This directly connects **a named upgrade family (`player+$E2`) to vehicle setup**, rather than inferring the link from the Gasoline Alley UI. `A5+$24A/+$24C` are seeded from the Engine upgrade plus twelve; the downstream meaning of those two vehicle words is not yet fully established.
+
+Likewise, the menu's `MOVEA.L $0232(A5),A4` selects a player record for driver choice/shop presentation. The original trace establishes **two A5-relative player-pointer holders for two paths** — menu `+$232` and car-setup `+$2E6` — but does not prove their enclosing lifetime or that either is an array of four pointers.
+
+## 5. Live vehicle working-field reference (retained findings)
+
+These are A5-relative / car-context fields as documented by existing consumer traces. The overall memory allocation size, number of independent working contexts, and precise pointer owner are **not** yet fixed by the current source evidence.
+
+| Offset | Width | Known use | Code evidence |
+|---|---:|---|---|
+| `+$6C` | long (signed 16.16) | World-Y used in Route A/B initial selection | Race/polarity code |
+| `+$218` | word | Projected screen Y / graphics perspective | `$AB24` |
+| `+$21E` | word | Selected `$38` racing-car frame index | `$AB24`, from `$A728` |
+| `+$24A` and `+$24C` | words | Seeded from `player+$E2` Engine amount plus `$000C` | **New:** `$A260..$A27A`; precise physical roles open |
+| `+$246` | word | Current forward speed in the pit-commitment gate | Pit target path (see runtime Wiki) |
+| `+$272` | byte | Normal driving heading / 32-way sprite rotation | `$AB24` |
+| `+$278` | word | Index `0..3` for player association on vehicle initialisation | **New:** `$A170..$A19A` |
+| `+$2E6` | long | Selected `A6`-relative **player record pointer** | **New:** `$A192`, `$A260` |
+| `+$2EA` | long | Selected per-car `$16`-byte pit record pointer | `$A21A..$A226`; `$A55E..$A59E` |
+| `+$2F2` | pointer | Active 12-byte route descriptor | `$A1BA` route setup; lap helper |
+| `+$2FC` | long pointer | Current six-byte waypoint record | `$A1D0`; `$A494..$A4C8` |
+| `+$316` | byte | Previous waypoint progress/sequence | `$A494..$A4C8` |
+| `+$318` | word | Lap count | `$A4CC..$A4E6` |
+
+The four-wheel/tyre-contact structures and the alternate `$38` 40-frame car-state ranges remain genuine open car-behaviour work, not gaps in the known `Disk.1` resource mapping. Normal car rendering retains the settled heading selection at `$AB24`:
+
+```text
+rotation = ((vehicle+$272.b + 4) & $FF) >> 3
+frame = 40 + rotation
+if vehicle+$218.w >= $38: frame += 112
+if vehicle+$218.w >= $7E: frame += 112
+vehicle+$21E.w = frame
+```
+
+The race/pit structures must remain distinct: `race+$32` points to four pit records, and the selected car's `+$2EA` points to its `$16`-byte pit entry. Route descriptors are independent `$0C`-byte race substructures, while waypoint data are the established six-byte complemented records.
+
+## 6. Field classification, evidence standard and next bounded pass
+
+**This pass settles:** four player records and exact `$124` stride; the 44-byte lookup's exact address; `player+$16/+$1B` within that record; eight 22-byte descriptor slots; current amount, price, increment, ordinal and known initial values; selected shop cash `player+$4C`; menu and vehicle association pointers; first direct Engine-upgrade-to-car setup consumer.
+
+**It does not settle:** whether an additional 44-entry static statistical driver table exists elsewhere; exact semantics of player fields outside those confirmed; the auxiliary slots `$F8/$10E`; the eight-byte tuning payload within each descriptor; all downstream car physics fields; the two alternate `$38` sprite-state groups; full vehicle context allocation/stride; and transient player `+$17` behaviour.
+
+The **next single investigation** should trace what the eight descriptor tuning bytes (`upgrade+6..+D`) do **and** the Engine/Brakes/Tyres changes through their vehicle consumers, starting with `$A260` and the relevant `$A3xx` car-motion path. It should record exact input/output register bases and should stop when an internal field's meaning is proved. Other unknown areas remain on [[Further Investigation]]; do not generalise from one upgrade to all eight, or re-run Disk.1 graphics/decompression work.
