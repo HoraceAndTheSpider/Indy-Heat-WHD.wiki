@@ -12,7 +12,7 @@ The remaining work is deliberately narrow:
 2. Complete remaining graphic-resource **presentation and frame-state** classifications only where genuinely undecoded; produce source-clean contact sheets for graphical resource families not yet illustrated. The comprehensive index is [[Original Disk.1 Resource Schedule]].
 3. Progress/refine the already-implemented procedural Special Functions and their authoring workflow individually, not through a speculative full rewrite.
 4. Final WHDLoad/package/storage size cleanup and low-memory/runtime regression.
-5. Assign audible identities and playback parameters to already extracted `$24..$37` samples *with project-owner assistance* when the audio workflow is next needed.
+5. Keep audio follow-up bounded to the `$30` collision trigger distinctions, `$36` starting-gun timing, `$37` engine pitch/loop path and playback parameter semantics. The other **17 sample identities are owner-confirmed**; see [[Audio Resources and Formats]].
 
 ## Next focused research: static DRIVER, player and car
 
@@ -37,9 +37,15 @@ The main bank IDs, palettes, BOB formats and normal selectors are documented on 
 
 The complete index of **107 valid resource-directory entries `$00..$6A`**, including unknown content, lives on [[Original Disk.1 Resource Schedule]]; this is *already done*. Some unclassified graphics-sized payloads and the extra `$6A` entry require **specific** format/identity work if visual documentation is requested. A complete frame/scene catalogue should use reproducible clean output from original `Disk.1`, preserve raw decompressed data and palette information, and link each image from the index. Do not confuse a lack of a contact sheet with an unknown disk location.
 
-## Audio identification (deferred until the owner can listen)
+## Audio follow-up — three bounded code/runtime questions
 
-Music format and sample storage have been settled on [[Audio Resources and Formats]]: `$01` / `$51` are two extracted **ChipTracker** music resources; `$24..$37` are twenty extracted **raw 8-bit 8SVX-style sample bodies without container headers**. The remaining tasks are to label their *audible effects*, infer actual playback/sample rates from game code rather than guesses, and document any looping/retrigger behaviour. The game audio resource table is near runtime `$D0D0`, with `$30` referenced twice under different playback parameters. Do not relocate or redecompress these resources merely to assign labels.
+Music format and sample storage are settled on [[Audio Resources and Formats]]: `$01` and `$51` are extracted **ChipTracker** music resources; `$24..$37` are twenty extracted **raw signed 8-bit 8SVX-style sample bodies without container headers**. On 8 October 2026 the project owner positively identified **17 of the 20** effects by listening; preserve these names. The original executable ties the three remaining candidates to appropriate gameplay/audio paths, with sound selectors and code addresses recorded on the audio page:
+
+- `$30`: contact/collision sound at `$AC08` and `$AE02`, referencing different playback parameters. **Open:** separate wall/obstacle from car-to-car and determine what selects each variant.
+- `$36`: starting-gun candidate at `$B148` and `$B172` in the start/flag sequence. **Open only if useful:** exact race-start sound versus animation timing.
+- `$37`: engine-sound candidate at `$D022` in the running audio/vehicle update. **Open:** pitch/speed relation, loop/retrigger behaviour and meaning of the descriptor’s rate parameter.
+
+Do not use new decompression, sample re-extraction or broad audio-format research to resolve these narrow trigger questions. Original sound-descriptor entries are at runtime `$D0CC..$D149`.
 
 ## Runtime-test experimental per-route sequence squash
 
