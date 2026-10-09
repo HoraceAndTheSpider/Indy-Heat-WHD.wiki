@@ -1,21 +1,30 @@
 # Player, Driver and Car Data Structures
 
-Updated: 8 October 2026 — **second, code-traced investigation pass (player records and upgrade descriptors)**.
+Updated: 9 October 2026 — Stage 1C movement/input field trace added; Stages 1A/1B and prior player results retained.
 
-This is the canonical reference for the original game's static driver identity, four player records, upgrade-family descriptors, and their relationship to the currently processed car. The race (`$82`) and pit (`$16`) structures are **separate** and already documented in [[Race, Car and Pit Runtime Structures]]. The original code addresses below are **runtime addresses**; subtract `$1000` to locate them in the `$1206A`-byte decompressed main image in `Disk.1`. Values are derived from that image, not from editor assumptions.
+This is the canonical reference for the original game's static driver identity, four player records, upgrade-family descriptors, and their relationship to the currently processed car. The race (`$82`) and pit (`$16`) structures are **separate** and already documented in [[Race, Car and Pit Runtime Structures]]. The original code addresses below are **runtime addresses**; subtract `$1000` to locate them in the `$1206A`-byte decompressed main image in `Disk.1`. Values are derived from that image, not from editor assumptions. For the **complete Stage 1A memory allocation/ownership trace**, use [[Live Race Memory and Vehicle Contexts]].
 
 ## Confirmed division of responsibility
 
 | Object | Basis | Current confidence |
 |---|---|---|
 | Driver identity | Zero-based portrait ID `0..43`, two banks `$10/$11`, and 44-byte female lookup at runtime `$7AF8` | Confirmed |
-| Four live player records | `A6+$3DDA`, `A6+$3EFE`, `A6+$4022`, `A6+$4146`; **stride `$124`** | **Now source-proven** |
+| Four live player records | `A6+$3DDA`, `A6+$3EFE`, `A6+$4022`, `A6+$4146`; **stride `$124`** | Source-proven |
 | Active menu/shop player | `A4`, often obtained via pointer `A5+$232.l` or by direct `LEA` of one of the four `A6` offsets | Source-proven at cited call sites |
-| Upgrade/purchase records | **Eight `$16`-byte descriptors** at `player+$74..+$123`; six selectable CPU-upgrade families, two auxiliary descriptors | **Now source-proven** |
-| Active vehicle's player association | The car-initialisation code stores an `A4` player pointer at `A5+$2E6.l` | Source-proven for this code path; do not assume `A5` is a permanent independent four-car array |
-| Live car working fields | A5-relative positions, sprite, pit and route working fields reaching beyond `+$318` | Selected fields confirmed; overall allocation / ownership still open |
+| Upgrade/purchase records | **Eight `$16`-byte descriptors** at `player+$74..+$123`; six selectable CPU-upgrade families, two auxiliary descriptors | Source-proven |
+| Active vehicle's player association | The car-initialisation code stores an `A4` player pointer at `A5+$2E6.l` | Source-proven |
+| **Four on-track A5 task/car contexts** | **Four separate `$31A`-byte heap allocations**, with pointers in `A6+$45BE/+$45C2/+$45C6/+$45CA`; each has its own coroutine stack and other-car pointers | **Stage 1A source-proven** |
+| Live car working fields | A5-relative motion, graphics, pit and route working fields in its **upper region**, through `+$318` | Core motion/input fields Stage 1C source-proven; remaining specialized fields open |
 
-Do not equate equal-numbered offsets belonging to `race`, `player`, `pit`, and the A5-relative vehicle context. In particular, `race+$6C.l` is the Route A/B polarity selector while the vehicle's own `+$6C.l` is world-Y.
+Unlike the four contiguous `$124` player records, the four `$31A` car contexts have **no fixed stride**. A5 identifies the **currently scheduled** car/task; a stack-switch routine at `$CD0C` changes A5 to the next task. The four car pointers are explicitly crossed via `+$304/+$308/+$30C` inside each context. See [[Live Race Memory and Vehicle Contexts]] for original excerpts, allocator calls and exact cross-pointer ordering.
+
+Do not equate equal-numbered offsets belonging to `race`, `player`, `pit`, and the A5-relative vehicle context. In particular, `race+$6C.l` is the Route A/B polarity selector. The previous table mislabelled `A5+$6C.l` as world-Y: the polarity trace at `$A1C0` actually reads **`$006C(A4)`**, with A4 the selected **player** pointer. The car startup reads **player+$68.l** and **player+$6C.l** as grid-local X/Y offsets, applies the race grid X-direction rule and adds race-origin `+$62.l` and `+$66.l`, writing the resulting on-track world position to A5-relative `+$250.l` and `+$258.l` (runtime `$A2C8..$A2E8`).
+
+## Global-versus-per-race player lifetime (Stage 1B)
+
+The original executable fixes `A6=$E590` at startup (`$6230`) and clears `$4ADA` bytes at this base. Consequently the four `$124` player records beginning at `A6+$3DDA` reside in the zeroed **global program workspace**, not the allocator-managed `$31A` car task blocks. Their first runtime absolute address is `$1236A`; all four occupy `$1236A..$127F9`. `+$3DD6.l` is the adjacent pointer to the active race definition, not part of player 0.
+
+The bootstrap at `$6292` calls the four-player initialiser at `$9DF6`. By contrast, each race's startup at `$65EC` calls `$9D48`, which **allocates four new car/task contexts** and associates each with an existing A6-local player record via `A5+$2E6.l`. This proves **separate setup lifetimes** but does not prove that every field in a player record is immutable across the championship. The game-wide allocator and global memory structure are now documented on [[Live Race Memory and Vehicle Contexts]], Stage 1B.
 
 ## 1. Driver selection: what is actually static?
 
@@ -93,6 +102,8 @@ At runtime `$9DFC..$9F5F`, the original initialiser uses these four bases and wr
 | `+$46` | word | Championship points | Same |
 | `+$4C` | word | **Spendable shop cash** (decremented when buying an upgrade) | `$74B7..$74BF` |
 | `+$5F` | byte | **Automatic-purchase gate** (zero enters repeated CPU chooser at `$7DC2`) | `$74A0` |
+| `+$68` | long (16.16) | Initial grid-local X, negated on the `-X` grid direction before race-origin X is added | `$A2C8..$A2D8` through A4 |
+| `+$6C` | long (16.16) | Initial grid-local Y, added to race-origin Y | `$A2DC..$A2E8` through A4; **not** an A5 field |
 | `+$74..+$123` | eight records × `$16` | Upgrade and auxiliary-family descriptors | `$7E02..$7E51`, `$9F6C..$A0B6` |
 
 `+$00..+$0F`, `+$14..+$15`, `+$18..+$1A`, `+$1C..+$1F`, other `+$21..+$73` offsets and many values initialised at `$9DFC..$9F5F` are not comprehensively classified. This is **unknown semantics**, not free memory or empty space. The address/stride proof does not establish the meaning of every field in the `$124` record.
@@ -181,17 +192,19 @@ The current source shows shop affordability gates by price class (30/40/50). Whe
 
 ## 4. Connecting a player record to the active vehicle
 
-Race-car initialisation around runtime `$A170..$A19A` selects one of the four player bases and stores its address in the active A5-relative working context:
+Race-car initialisation around runtime `$A16C..$A19A` selects one of the four player bases and stores its address in the active A5-relative working context:
 
 ```asm
-; representative original sequence at runtime $A170
-LEA      $3DDA(A6),A4     ; player 0
-; other branches choose $4022, $3EFE, or $4146
-MOVE.L   A4,$02E6(A5)    ; selected player's record for this vehicle pass
-MOVE.W   D0,$0278(A5)    ; player/colour index 0..3
+; representative original sequence at runtime $A16C and following variants
+$A16C  MOVEQ    #0,D0
+$A16E  MOVEQ    #0,D3
+$A170  LEA      $3DDA(A6),A4     ; player 0
+; other entries choose $4022, $3EFE, or $4146, and select D0=1,2,3.
+$A194  MOVE.L   A4,$02E6(A5)    ; player's record for this car task
+$A198  MOVE.W   D0,$0278(A5)    ; logical car/colour index
 ```
 
-The same routine sets `D3` to `0`, `$16`, `$2C`, or `$42` corresponding to the four player branches before setting up further on-track state. **Do not label that stride as the player-record stride:** `$16` is used here in the car/pit association path and is distinct from the `$124` player record size.
+This routine sets `D3` to `0`, `$16`, `$2C`, or `$42` corresponding to the four entries before setting up further on-track state. **Do not label that `$16` stride as the player-record stride:** it selects a pit entry, distinct from the `$124` player record and `$31A` heap car context.
 
 More proof of the pointer's use follows near runtime `$A260`:
 
@@ -199,33 +212,72 @@ More proof of the pointer's use follows near runtime `$A260`:
 MOVEA.L  $02E6(A5),A4
 MOVE.W   $00E2(A4),D0    ; read this player's Engine descriptor current amount
 ADDI.W   #$000C,D0
+ASL.W    #4,D0             ; original $A26E opcode $E940
 MOVE.W   D0,$024A(A5)
 MOVE.W   D0,$024C(A5)
 ```
 
-This directly connects **a named upgrade family (`player+$E2`) to vehicle setup**, rather than inferring the link from the Gasoline Alley UI. `A5+$24A/+$24C` are seeded from the Engine upgrade plus twelve; the downstream meaning of those two vehicle words is not yet fully established.
+This directly connects **a named upgrade family (`player+$E2`) to vehicle setup**, rather than inferring the link from the Gasoline Alley UI. `A5+$24A/+$24C` are seeded with **(Engine amount + 12) × 16**; the downstream meaning of those two vehicle words is not yet fully established.
 
-Likewise, the menu's `MOVEA.L $0232(A5),A4` selects a player record for driver choice/shop presentation. The original trace establishes **two A5-relative player-pointer holders for two paths** — menu `+$232` and car-setup `+$2E6` — but does not prove their enclosing lifetime or that either is an array of four pointers.
+Likewise, the menu's `MOVEA.L $0232(A5),A4` selects a player record for driver choice/shop presentation. The original trace establishes **two A5-relative player-pointer holders for two paths** — menu `+$232` and car-setup `+$2E6`. The newly proved scheduler model means the A5 base is the **active task**; the menu task need not be one of the four car tasks and may have a different allocation size. Do not assume a universal player pointer or identical task layout across menus and racing.
 
-## 5. Live vehicle working-field reference (retained findings)
+### Source-proven car context ownership and opponent relationships (Stage 1A)
 
-These are A5-relative / car-context fields as documented by existing consumer traces. The overall memory allocation size, number of independent working contexts, and precise pointer owner are **not** yet fixed by the current source evidence.
+The constructor `$9D48..$9DF4`, called at `$65EC`, creates **four heap-allocated** `$31A` contexts through `$C776` and saves their independent addresses as follows:
+
+| Car task entry | Pointer slot | Associated player record | Opponents (`+$304`, `+$308`, `+$30C`) |
+|---|---|---|---|
+| `$A16C` car 0 | `A6+$45BE` | `A6+$3DDA` | car 3, car 1, car 2 |
+| `$A176` car 1 | `A6+$45C6` | `A6+$4022` | car 0, car 3, car 2 |
+| `$A180` car 2 | `A6+$45CA` | `A6+$3EFE` | car 0, car 3, car 1 |
+| `$A18A` car 3 | `A6+$45C2` | `A6+$4146` | car 0, car 1, car 2 |
+
+Each A5 context is a coroutine node: `+$000.l` next-task link, `+$004.l` reverse link, `+$008.l` saved A7, a private stack below `+$20C`, and car working memory above. `$CD0C` saves the outgoing A7, follows `(A5)` into the next task's **different A5**, restores A7 and returns into that task's code. `$A2FE` and `$A7CA` are actual car-code yields. There is **no fixed car record stride**, and record addresses must not be computed by multiplying the car number. Details and exact original disassembly: [[Live Race Memory and Vehicle Contexts]].
+
+## 5. Live vehicle working-field reference (retained findings, corrected pointer base)
+
+These are A5-relative values only where the original instruction **actually uses A5**. The four independent contexts are `$31A` bytes each, ending after word `+$318`. The lower region includes a task stack, so it is not a general contiguous list of physics fields. **The complete original instruction traces for the new Stage 1C field relationships are on [[Live Race Memory and Vehicle Contexts]].**
 
 | Offset | Width | Known use | Code evidence |
 |---|---:|---|---|
-| `+$6C` | long (signed 16.16) | World-Y used in Route A/B initial selection | Race/polarity code |
+| `+$000` | long pointer | Next scheduler task | `$CD0C..$CD12` |
+| `+$004` | long pointer | Previous scheduler task | `$CD28..$CD34` |
+| `+$008` | long pointer | Saved A7 task stack pointer | `$CD0C` |
+| `+$00C..+$208` | stack region | Private coroutine stack, not permanent car data | `$CE28..$CE2E` |
+| `+$20C` | long pointer | Shared A6-relative scheduling/tick object | `$C7FC..$C804` |
+| `+$210` | word | Initial snapshot of shared object word (meaning pending) | `$C804` |
+| `+$212` | word | Task scheduling value set from constructor D0 | `$CE18` |
+| `+$214` | word | Requested allocation length `$031A` | `$CE1C`, `$CD18` |
+| `+$216` | word | Projected screen X in pit detection | Race/pit runtime page |
 | `+$218` | word | Projected screen Y / graphics perspective | `$AB24` |
 | `+$21E` | word | Selected `$38` racing-car frame index | `$AB24`, from `$A728` |
-| `+$24A` and `+$24C` | words | Seeded from `player+$E2` Engine amount plus `$000C` | **New:** `$A260..$A27A`; precise physical roles open |
-| `+$246` | word | Current forward speed in the pit-commitment gate | Pit target path (see runtime Wiki) |
-| `+$272` | byte | Normal driving heading / 32-way sprite rotation | `$AB24` |
-| `+$278` | word | Index `0..3` for player association on vehicle initialisation | **New:** `$A170..$A19A` |
-| `+$2E6` | long | Selected `A6`-relative **player record pointer** | **New:** `$A192`, `$A260` |
+| `+$244` | word, signed | Current acceleration/braking delta consumed by live-speed update | `$A8D8..$A8F2`, `$AA64` |
+| `+$246` | word | Current forward speed, non-negative and bounded | `$AA54..$AA80`, `$AAB0` |
+| `+$248` | word | Tyres-derived heading-error threshold (precise handling units open) | `$A850..$A878`, `$A410..$A440` |
+| `+$24A` | word | Engine-derived startup reference (downstream physical role incomplete) | `$A260..$A274`, `$A670` |
+| `+$24C` | word | Engine-derived current upper-speed reference; speed-update ceiling | `$A260..$A274`, `$AA54..$AA74` |
+| `+$250` | long | Running world X, set from grid and updated each frame | `$A2D8`, `$AAD0` |
+| `+$254` | long | Ground-clamped vertical displacement/height, initially zero | `$A2E8`, `$AAD8..$AAE2` |
+| `+$258` | long | Running world Y, set from grid and updated each frame | `$A2E4`, `$AAD4` |
+| `+$25C/+$260` | longs | Stored heading/speed-derived planar X/Y steps | `$AAB0..$AAC0`, `$B042..$B064` |
+| `+$264/+$26C` | longs | Added, damped planar X/Y movement components | `$AAC4..$AB0C` |
+| `+$268` | long | Signed vertical motion component applied to `+$254` | `$AAC8`, `$AAD8`, `$AB18` |
+| `+$272` | byte | Driving heading used for movement and 32-way sprite rotation | `$AAB4`, `$AB24` |
+| `+$274/+$276` | words | Heading/control references; physical meaning still open | `$A950..$A976`, `$A6E8` |
+| `+$278` | word | Index `0..3` for player association on vehicle initialisation | `$A16C..$A19A` |
+| `+$2DE/+$2DF/+$2E1` | bytes | Bitwise state/flags; pickup/recovery/control consumers, incomplete bit semantics | `$A340..$A45C`, `$AB10` |
+| `+$2E0/+$2E2` | words | Sampled input/control word and prior sample, via `player+$20` | `$A388..$A398`, `$A898..$A914` |
+| `+$2E6` | long | Selected `A6`-relative **player record pointer** | `$A194`, `$A260` |
 | `+$2EA` | long | Selected per-car `$16`-byte pit record pointer | `$A21A..$A226`; `$A55E..$A59E` |
+| `+$2EE/+$2F6` | long pointers | Competing route data pointers established at initial selection, later swap | `$A1C0..$A1D4`, `$AE10..$AE46` |
 | `+$2F2` | pointer | Active 12-byte route descriptor | `$A1BA` route setup; lap helper |
 | `+$2FC` | long pointer | Current six-byte waypoint record | `$A1D0`; `$A494..$A4C8` |
+| `+$300` | long pointer | Associated linked waypoint/target pointer | `$A1D8`, `$A468..$A488` |
+| `+$304/+$308/+$30C` | longs | Three other live car-context pointers | `$9D8E..$9DE4` |
 | `+$316` | byte | Previous waypoint progress/sequence | `$A494..$A4C8` |
 | `+$318` | word | Lap count | `$A4CC..$A4E6` |
+
+**Correction:** The previously listed “`A5+$6C` = world-Y” is removed. The original code reads `MOVE.L $006C(A4),D0` with A4 pointing to this car's *player record*, not A5. `$A2C8..$A2E8` proves `player+$68/+6C` are local grid X/Y values later combined with the race origin. Do not treat the task's stack offset `+$6C` as a persistent position.
 
 The four-wheel/tyre-contact structures and the alternate `$38` 40-frame car-state ranges remain genuine open car-behaviour work, not gaps in the known `Disk.1` resource mapping. Normal car rendering retains the settled heading selection at `$AB24`:
 
@@ -239,10 +291,13 @@ vehicle+$21E.w = frame
 
 The race/pit structures must remain distinct: `race+$32` points to four pit records, and the selected car's `+$2EA` points to its `$16`-byte pit entry. Route descriptors are independent `$0C`-byte race substructures, while waypoint data are the established six-byte complemented records.
 
-## 6. Field classification, evidence standard and next bounded pass
+## 6. Field classification, evidence standard and subsequent bounded passes
 
-**This pass settles:** four player records and exact `$124` stride; the 44-byte lookup's exact address; `player+$16/+$1B` within that record; eight 22-byte descriptor slots; current amount, price, increment, ordinal and known initial values; selected shop cash `player+$4C`; menu and vehicle association pointers; first direct Engine-upgrade-to-car setup consumer.
+**Settled prior to Stage 1A:** four contiguous player records and exact `$124` stride; 44-byte lookup's exact address; `player+$16/+$1B` fields; eight 22-byte descriptor slots; current amount, price, increment, ordinal and known initial values; shop cash `player+$4C`; menu and vehicle association pointers; first direct Engine-upgrade-to-car setup consumer.
 
-**It does not settle:** whether an additional 44-entry static statistical driver table exists elsewhere; exact semantics of player fields outside those confirmed; the auxiliary slots `$F8/$10E`; the eight-byte tuning payload within each descriptor; all downstream car physics fields; the two alternate `$38` sprite-state groups; full vehicle context allocation/stride; and transient player `+$17` behaviour.
+**Newly settled in Stage 1A:** four separate heap-allocated `$31A` car-task contexts, no contiguous stride; four A6 pointer-slot locations and four code entry points; `$C776/$CDC8/$B8A8` allocation path; A5 selection by linked coroutine switch `$CD0C`; `+$000/+004/+008` scheduler fields; `+$214` size; `+$304/+308/+30C` opponent-link relationships; correction of mistaken A5 `+$6C` reading. See [[Live Race Memory and Vehicle Contexts]].
 
-The **next single investigation** should trace what the eight descriptor tuning bytes (`upgrade+6..+D`) do **and** the Engine/Brakes/Tyres changes through their vehicle consumers, starting with `$A260` and the relevant `$A3xx` car-motion path. It should record exact input/output register bases and should stop when an internal field's meaning is proved. Other unknown areas remain on [[Further Investigation]]; do not generalise from one upgrade to all eight, or re-run Disk.1 graphics/decompression work.
+**Still unknown:** whether a separate 44-entry static driver-stat table exists; detailed semantics of other player fields; auxiliary upgrade slots `$F8/$10E`; descriptor tuning payload; detailed collision/surface/fuel/turbo/damage physics beyond the confirmed Stage 1C core-motion map; alternate `$38` sprite-state groups; and exact race-exit teardown for the four heap tasks. Stage 1A/1B ownership and heap registration are already resolved. Those belong in [[Further Investigation]] and later Stage 1B/1C/2 passes, not in an unbounded continuation of Stage 1A.
+
+
+**Stage 1C core vehicle-field result:** `+$244` controls acceleration/braking, `+$246` is live speed, `+$24C` is the current ceiling; `+$250/+$254/+$258` are world X/vertical/Y, `+$25C/+$260` the direct heading-derived planar steps, `+$264/+$26C` additional damped X/Y terms, and `+$268` vertical motion. `$B042` is the original speed/heading lookup-and-scale helper. The detailed source proof, register effects and limitations are on [[Live Race Memory and Vehicle Contexts]] (Stage 1C).
