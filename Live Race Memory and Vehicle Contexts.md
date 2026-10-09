@@ -1,8 +1,8 @@
 # Live Race Memory and Vehicle Contexts
 
-Updated: 9 October 2026 — Stage 2B finish-sentinel and post-race asset-release trace (Stages 1A–1C and initial Stage 2 retained).
+Updated: 9 October 2026 — Stage 2C completed the original generation-triggered four-car task exit/unlink/free chain; Stages 1A–1C, Stage 2 and Stage 2B retained.
 
-This page documents **Stage 1A** (A5 vehicle/task allocation and ownership) and **Stage 1B** (A6 global-memory allocation and its relationship to race, players, scheduler, rendering and sound). The Stage 1C core-car field map and Stage 2 execution/scheduler investigation are retained below, followed by a bounded Stage 2B trace of the lap finish sentinel and post-race resource-release path. Car-task teardown remains unproved. See [[Player, Driver and Car Data Structures]] and [[Race, Car and Pit Runtime Structures]] for established player, race and pit records.
+This page documents **Stage 1A** (A5 vehicle/task allocation and ownership) and **Stage 1B** (A6 global-memory allocation and its relationship to race, players, scheduler, rendering and sound). The Stage 1C core-car field map, Stage 2 execution/scheduler trace and Stage 2B finish/resource-release trace are retained below. Stage 2C documents the resolved car-task teardown mechanism: an A6 generation increment makes the four A5 coroutines leave their update loop and take the generic task free path. See [[Player, Driver and Car Data Structures]] and [[Race, Car and Pit Runtime Structures]] for established player, race and pit records.
 
 ## Evidence and addressing convention
 
@@ -169,7 +169,7 @@ Each car context (A5 when scheduled)
   +$304..30C -> other three car contexts
 ```
 
-## 5. Allocation lifetime and teardown: evidence limits
+## 5. Allocation lifetime and teardown: Stage 1A evidence limits (superseded for car exit by Stage 2C)
 
 The `$9D48` construction routine is **called from `$65EC`** as part of the retail race-start setup. Thus the four contexts are created for that race-start path, not statically reserved beside the `$124` player records. The task removal path at `$CD18..$CD40` reads the recorded requested size at `+$214`, unlinks the current task and branches into heap-release logic at `$B900`. This is evidence of an owning allocator/scheduler with a release mechanism.
 
@@ -183,7 +183,7 @@ Not yet established in this Stage 1A pass: exactly **which termination event** c
 4. The stack-switching instructions at `$CD0C` are a first-class engine dependency. They must not be mistaken for a per-frame BSR that returns immediately to the same vehicle.
 5. The logical length `$31A` ends at `+$319`, but the original allocator's rounding and bookkeeping are not a structure stride; do not hardcode sequential bases.
 
-**Stage 1A ownership/size/selection result: resolved.** The global-memory follow-up (Stage 1B) is documented below. Stage 2 must identify the scheduler's run order, race start/exit paths and exact release/teardown timing. Keep all unresolved work on [[Further Investigation]].
+**Stage 1A ownership/size/selection result: resolved.** The global-memory follow-up (Stage 1B) is documented below. Stage 2 subsequently identified the scheduler's run order, race start/exit paths and the source-level generation-triggered exit/free mechanism (Stage 2C below). Keep all unresolved work on [[Further Investigation]].
 
 
 ## Stage 1B — A6 global memory and race ownership (9 October 2026)
@@ -370,7 +370,7 @@ Audio references have different ownership again. The original sound-descriptor t
 
 **Resolved in this pass:** fixed A6 base `$E590`; complete zeroed main-image global/stack span `$4ADA`; initial A7 `$13066`; eight-record memory descriptor interpretation and initial retail aligned heap bounds; the two allocator roots; heap-owned `$3300` bootstrap allocation; separation of global player records, race definition, A5 car coroutines, scheduler/timebase, graphics list and audio/static table; bootstrap-versus-race allocation distinction.
 
-**Not established and not assumed:** lifetime/teardown order for all four car tasks at race exit; exact subset of the full `$4ADA` original global space that an extracted engine will require; ownership semantics for the remaining undetermined A6 offsets; complete audio or rendering data paths; exact frame/tick scheduler ordering. These stay on [[Further Investigation]] for **Stage 1C**, **Stage 2** and interface design in **Stage 3**. **Do not begin Stage 2 or Stage 1C merely to fill Stage 1B prose.**
+**At the Stage 1B boundary, not yet established (four-car exit subsequently resolved in Stage 2C):** lifetime/teardown order for all four car tasks at race exit; exact subset of the full `$4ADA` original global space that an extracted engine will require; ownership semantics for the remaining undetermined A6 offsets; complete audio or rendering data paths; exact frame/tick scheduler ordering. These stay on [[Further Investigation]] for **Stage 1C**, **Stage 2** and interface design in **Stage 3**. **Do not begin Stage 2 or Stage 1C merely to fill Stage 1B prose.**
 
 
 ## Stage 1C — Live car-state field map and direct 68000 consumers (9 October 2026)
@@ -684,7 +684,7 @@ $CD64  RTS
 
 Unlike a simplistic delay-loop port, `$CD44` will only complete if the external time source supplies advancing `A6+$18EA` ticks **and cooperative task selection continues**. The `A6+$45B0` gate may suspend advancement. The saved scheduler stacks and the interrupt worker must therefore be part of the extraction contract or deliberately replaced with a behaviourally justified scheduling layer; this pass does **not** choose that design.
 
-### 5. Race exit and task release — what is and is not established
+### 5. Race exit and task release — Stage 2 initial evidence limits (resolved in Stage 2C)
 
 The ordinary outer race call visibly **returns**: `$63B0 BSR.W $6574` eventually returns through `$66B0 RTS`; the event/championship wrapper goes on to results/state and eventually `$6508` advances its selected event. That proves a **race-runner return boundary**, *not* the release of every heap-allocated coroutine.
 
@@ -708,7 +708,7 @@ $CD3E  BRA.W    $B902       ; allocator-free path, tail branch
 
 **Critical negative result:** a scan of direct 68000 branch destinations into `$CD00..$CD7F` identifies the generic `$CD18` branches above, but **no proven direct branch from the original four-car entry/update span `$A16C..$B1FF` into `$CD18`**. That is **not** proof that the cars leak or that no indirect termination exists; it means the exact per-car task-exit edge has not been established. Likewise the four A6 car-pointer slots `+$45BE/+$45C2/+$45C6/+$45CA` are directly assigned at `$9D66/$9D72/$9D7E/$9D8A` and then read to wire the opponent links; no explicit direct *clearing* of those four slot operands has been identified elsewhere in the main image. Broad/global clearing, indirect writes or different teardown paths may still be responsible.
 
-The source therefore supports **two separate conclusions**: (a) the original engine has a real linked-task removal/free primitive, and (b) the task-release order and exact car-specific call path at the end of a race remain unproved. **Do not document leak-free per-race teardown as settled and do not assume all four contexts are simply persistent across races.** `A6+$18E8` is decremented on task removal and incremented during creation (`$CE2E`), but its value alone does not identify which entries were removed.
+At the time of the **initial** Stage 2 pass, the source supported two separate conclusions: (a) the original engine has a real linked-task removal/free primitive, and (b) the task-release order and exact car-specific call path had not yet been proved. **Stage 2C below supersedes (b), identifying the shared epoch, conditional car exit and direct branch through `$C874` into `$CD18`.** **Do not document leak-free per-race teardown as settled and do not assume all four contexts are simply persistent across races.** `A6+$18E8` is decremented on task removal and incremented during creation (`$CE2E`), but its value alone does not identify which entries were removed.
 
 ### 6. Extraction implications and next bounded questions
 
@@ -720,7 +720,7 @@ The original race-runner cannot be copied as a plain `RunRace()` with one synchr
 4. **End-of-race lifetime:** trace the **actual caller/flag/indirect path** which suspends or deletes the four car tasks as `$6574` returns. The generic `$CD18` path by itself is insufficient. Identify any race-specific timer/graphics/loader allocations which are freed and which persist across events.
 5. **Independent control interface:** inspect how `A6+$45B0/+$45BB/+$45AC/+$45BD` drive race start, tick suspension and finish; these are not yet a documented external API or human/CPU input protocol.
 
-**Stage 2 status after initial pass:** core call chain, per-car ordered dispatch, scheduler switch, interrupt installation/timebase and generic free primitive are code-proven. **Stage 2 is not fully closed** until race-specific teardown is traced; the runner's `13/14` finish sentinel and resource-release edge are now documented in Stage 2B below. track those gaps only on [[Further Investigation]]. This is an evidence boundary, **not** a request to start Stage 3 or build a standalone game/HTML5 implementation without those dependencies.
+**Historical Stage 2 status, before Stage 2C:** core call chain, per-car ordered dispatch, scheduler switch, interrupt installation/timebase and generic free primitive were code-proven. The previously missing car-specific teardown chain is now resolved in Stage 2C; the runner's `13/14` finish sentinel and resource-release edge are now documented in Stage 2B below. track those gaps only on [[Further Investigation]]. This is an evidence boundary, **not** a request to start Stage 3 or build a standalone game/HTML5 implementation without those dependencies.
 
 ## Stage 2B — the race finish sentinel and post-race release boundary
 
@@ -826,7 +826,7 @@ $BB34  RTS
 
 It is not the coroutine `A5` unlink/free service at `$CD18`. In particular, **`$58DA` does not dereference `A6+$45BE/+$45C2/+$45C6/+$45CA` and cannot by itself prove removal of the four car tasks**. The separate race-background/freeing and other temporary resource work is not exhaustively re-traced here.
 
-### 4. Why the remaining teardown question is narrower, but still open
+### 4. Stage 2B historical teardown question (answered by Stage 2C)
 
 The original coroutine creation path (`$9D48 -> $C776 -> $CDC6`) inserts four independently allocated task contexts into scheduler links. The generic task deletion path `$CD18..$CD40` unlinks the **currently selected A5 task** and decrements `A6+$18E8`. This is a distinct operation from the resource-directory release at `$BB1A`. A focused static direct-branch check has not established a branch from the car-code span `$A16C..$B1FF` to `$CD18`; other workers do reach `$CD18` through their own exits. This does **not** rule out a call via another function, indirect transfer, scheduler-side unlink or program-wide allocator reset.
 
@@ -839,4 +839,151 @@ To settle the remaining point with minimum further work, capture **one original-
 
 A source-only scan cannot replace those runtime observations. If those checks show that the four contexts survive, the standalone module must explicitly decide its own repeated-race lifecycle rather than treating retail persistence as leak-free teardown. If they show removal, record the exact original call path and timing, and **then** mark Stage 2 teardown resolved.
 
-**Stage 2B outcome:** the original finish-condition state machine's key `13/14` sentinel, the relationship to variable retail lap totals, the runner's `+$45AC/+$45BD` test and the specific resource-release path at `$58DA` are now code-proven. The **task-specific car unlink/free path** is the remaining Stage 2 ownership blocker. Do not re-investigate these settled comparisons, race-record totals or resource-pointer offsets in the next pass.
+**Stage 2B historical outcome (the task-free uncertainty is superseded by Stage 2C):** the original finish-condition state machine's key `13/14` sentinel, the relationship to variable retail lap totals, the runner's `+$45AC/+$45BD` test and the specific resource-release path at `$58DA` are now code-proven. The **task-specific car unlink/free path** is the remaining Stage 2 ownership blocker. Do not re-investigate these settled comparisons, race-record totals or resource-pointer offsets in the next pass.
+
+## Stage 2C — Original four-car coroutine stop, unlink and free (9 October 2026)
+
+**Stage 2 source-level milestone: COMPLETE.** The missing path is not a direct call from the A5 car code to `$CD18`. The normal car task **tail-branches to `$C874`, which immediately tail-branches to `$CD18`**. Its decision to stop running comes from a **global generation/epoch word** at `A6+$18C4`, changed by the outer race runner. This closes the Stage 2B task-ownership question without assuming that deleting a track resource also deletes a car or that scheduler entries persist into the next race.
+
+### 1. Task construction attaches each car to the shared race generation
+
+The previously proven path `$65EC -> $9D48 -> $C776 -> $C7C6 -> $CDC8` independently constructs all four `$31A`-byte car tasks. The common task-creation wrapper then overrides the scheduler-provided default `A5+$20C` pointer with an address inside the original A6 global workspace. The following bytes are from the original game at runtime `$C7FC..$C808`:
+
+```asm
+$C7FC  LEA       $18C4(A6),A2        ; address of shared epoch word
+$C800  MOVE.L    A2,$020C(A0)       ; car task's epoch-source pointer
+$C804  MOVE.W    (A2),$0210(A0)     ; capture current epoch value
+```
+
+Here **A0 is the newly allocated task base** (the future A5), and the record fields are therefore:
+
+| Car-task field | Width | Proven meaning |
+|---|---|---|
+| `A5+$20C` | long | Pointer to the global epoch word `A6+$18C4`. The task creation wrapper sets this for each car. |
+| `A5+$210` | word | Snapshot of the shared epoch on creation, used as the race/task generation ID. |
+| `A5+$214` | word | Allocator-requested task size (`$031A` for each car), consumed on task exit. |
+| `A5+$000/+$004/+$008` | longs | Coroutine next/previous/saved-stack pointers, already proved in Stage 1A. |
+
+**Correction to earlier assumptions:** `+$20C` is not permanently just an intra-task self-pointer. The generic scheduler initially establishes a local bookkeeping pointer in the allocation path, but the car-task wrapper explicitly replaces `+$20C` with the shared A6 epoch pointer before the task runs. Do not rename `+$210` as a frame counter or infer task life from its numeric value alone.
+
+### 2. The scheduler/update return compares the captured and current epoch
+
+The common tail at `$CCD2` reads the source pointer and compares the initial snapshot against the pointed-to current word:
+
+```asm
+$CCD2  MOVEA.L   $020C(A5),A0
+$CCD6  MOVE.W    $0210(A5),D0
+$CCDA  SUB.W     (A0),D0            ; snapshot - current generation
+$CCDC  RTS                          ; returns with Z=1 if unchanged
+```
+
+For each task this is reached through the conditional full-car update path:
+
+```asm
+$A2F4  BSR.W     $A336                 ; pre-update car/AI helper
+$A2F8  BSR.W     $A6FE                 ; car update entry
+$A2FC  BEQ.S     $A2F4                 ; same generation: keep running
+$A2FE  BSR.W     $CD0C                 ; generation changed: yield
+$A302  BTST      #6,$02DE(A5)
+$A308  BNE.S     $A2FE                 ; wait while bit 6 remains set
+$A30A  BTST      #7,$02DE(A5)
+$A310  BNE.S     $A2FE                 ; wait while bit 7 remains set
+```
+
+The **actual tail** of the update routine is a branch to this epoch comparator, after the car's update, draw-list and other per-car work:
+
+```asm
+$A7CA  BSR.W     $CD0C                 ; cooperative yield
+$A7CE  BRA.W     $CCD2                 ; return comparator result to $A2FC
+```
+
+Thus an unchanged generation keeps a car coroutine active. A changed generation eventually takes the fall-through at `$A2FE`, subject to the two task-local bit checks. These exact branch conditions explain why simply searching for calls to `$CD18` in the car code missed its normal exit path. This is a *generation-test* mechanism, **not** a per-car comparison against the shared race-finish byte `A6+$45BD`.
+
+### 3. Race finish invalidates the generation before freeing graphics data
+
+The original race runner increments the shared word near its final exit, **after** its race-completion sequence and **before** releasing track resources:
+
+```asm
+$6692  BSR.W     $CEAA                 ; preceding race-end helper
+$6696  ADDQ.W    #1,$18C4(A6)         ; INVALIDATE all car-task epochs
+$669A  ADDQ.W    #1,$18CC(A6)
+$669E  ADDQ.W    #1,$18C8(A6)
+$66A2  MOVEQ     #$14,D0              ; 20 timebase ticks
+$66A4  BSR.W     $CD44                 ; cooperative tick wait / grace period
+$66A8  MOVEA.L   $3DD6(A6),A0          ; current race record
+$66AC  BSR.W     $58DA                 ; unload foreground/surface/recovery
+$66B0  RTS                            ; return to championship dispatcher
+```
+
+`$CD44` is the previously proven tick-based cooperative wait using `A6+$18EA`. The **20-tick interval separates the invalidation of live car tasks from the unloading of their shared track assets**. That is consistent with allowing car coroutines to resume, see their changed generation, finish bookkeeping and free themselves first. Source inspection establishes the ordering; **it does not alone guarantee that every task has exited by an exact tick or prove all pause/status states satisfy the wait**. Those timing checks are normal later runtime acceptance tests rather than an unidentified car-removal routine.
+
+A second original-code reference at `$73B6` also performs `ADDQ.W #1,$18C4(A6)` (followed by an increment of `+$18C6` and a 20-tick wait). This is another generation-invalidation path in a separate higher-level transition. The specific presentation/menu trigger need not be reverse-engineered to settle the race runner's `$6696` ownership edge. A literal-reference scan of the original main image found the `+$18C4` operands at `$6698`, `$73B8` and `$C7FE`, corresponding to these two increments and the creation-time `LEA`.
+
+### 4. Car exit completes statistics and *reaches* the existing generic task remover
+
+After a changed generation and the bit-6/bit-7 wait, the original car entry flows directly into its player statistics finalisation and **unconditional** teardown tail. The key original instructions are:
+
+```asm
+$A312  MOVEA.L   $02E6(A5),A4          ; car's player record
+$A316  CLR.W     $0054(A4)
+$A31A  BSR.W     $8272                 ; original finalisation helper
+$A31E  MOVE.W    $0040(A4),D1
+$A322  BEQ.S     $A332                 ; no divisor: skip quotient
+$A324  MOVE.L    $003C(A4),D0
+$A328  DIVU.W    D1,D0
+$A32A  MOVE.W    D0,$0042(A4)
+$A32E  ADD.W     D0,$0044(A4)
+$A332  BRA.W     $C874                 ; CAR TASK EXIT — direct branch!
+
+$C874  BRA.W     $CD18                 ; task-shutdown trampoline
+```
+
+The exact branch chain is **`$A332 -> $C874 -> $CD18`**. `$A332` is within the same common car entry sequence used by all four entry stubs `$A16C/$A176/$A180/$A18A`; it is not a menu-only worker or an unrelated animation task. The earlier Stage 2 negative scan searched only for a **direct** branch to `$CD18`, missing the intermediate `$C874`. This is a concrete resolution of the prior false uncertainty, not an assumption about idle/waiting tasks.
+
+The generic exit removes the *current car/task A5* from the linked scheduler and returns its allocation to the heap:
+
+```asm
+$CD18  MOVEQ     #0,D0
+$CD1A  MOVE.W    $0214(A5),D0          ; allocated size, e.g. $031A
+$CD1E  MOVEA.L   A5,A0                 ; departing task context
+$CD20  MOVEA.L   (A5),A5              ; select the next live task
+$CD22  MOVEA.L   $0008(A5),A7         ; resume next task's stack
+$CD26  MOVEM.L   ...,-(A7)            ; preserve unlink registers
+$CD2A  MOVEA.L   (A0),A4              ; departing context's next
+$CD2C  MOVEA.L   $0004(A0),A0         ; departing context's previous
+$CD30  MOVE.L    A4,(A0)              ; previous->next = next
+$CD32  MOVE.L    A0,$0004(A4)        ; next->previous = previous
+$CD36  MOVEM.L   (A7)+,...
+$CD3A  SUBQ.W    #1,$18E8(A6)        ; decrement scheduler count
+$CD3E  BRA.W     $B900                ; allocator-free entry (not $B902)
+```
+
+The restored D0/A0 arguments carry the allocation size and departing context address into `$B900` (which begins `TST.L D0`). The free operation is distinct from `$BB1A`, which releases resource-directory-owned payloads. **No explicit clearing of the four pointer slots `A6+$45BE/+$45C2/+$45C6/+$45CA` is required to prove that the tasks have been unlinked and freed**; those locations can retain stale pointers until the next `$9D48` overwrites them. Never use non-zero slot values by themselves to judge whether a car is still alive.
+
+### 5. Race-to-race ownership and Stage 2 closure
+
+The complete original source-level life-cycle is now:
+
+```text
+$65EC -> $9D48                construct 4 separate $31A car contexts
+$C7FC..$C804                 each captures A6+$18C4 into A5+$210
+                                 and stores epoch pointer at A5+$20C
+$A2F4 -> $A6FE -> $A7CE      per-task update + epoch check ($CCD2)
+              | Z=1          continue racing on same generation
+              | Z=0          yield; await clearance of A5+$2DE bits 6/7
+$665C / $6660                runner's established shared finish gate
+$6696                         runner increments A6+$18C4
+$A312..$A332                 each exiting car finalises player statistics
+$A332 -> $C874 -> $CD18      unlink task, decrement +$18E8, free via $B900
+$66A2..$66A4                 runner allows 20 shared timebase ticks
+$66AC -> $58DA -> $BB1A      unload race foreground/surface/recovery
+$66B0                         return from race runner
+(next race) $65EC -> $9D48   allocate four new contexts from the heap
+```
+
+The drawing above is a **dependency/ownership diagram**, not a claim that every instruction on different coroutines executes in the printed line order. The source proves how car tasks exit and how the runner invalidates them; exact interleaving depends on `$CD0C`, the level-3 timebase and the bit-6/7 clear conditions.
+
+**Stage 2 is closed for static execution-graph and ownership research.** The former one-blocker question (how the four car tasks are removed) now has its original-code answer. Later Stage 3 development should use this as a known lifecycle contract rather than re-disassemble it. A focused emulator check of scheduler membership/`A6+$18E8` before and after one race, and a repeated-race heap check, remain **acceptance tests**, not reasons to keep Stage 2 academically open. They can reveal a timing bug or unexpected status-bit behaviour; if so record the runtime contradiction specifically.
+
+Remaining separate work for Stage 3/4: define the supplied race/route/player/pit/resource inputs, explicit storage/stack ownership and epoch reset, level-3/tick-service replacement, callbacks or retained Amiga-facing graphics/audio, and runtime proof that the original CPU steering/physics/AI and effect paths execute without a full game environment. The independent Motorola 68000 engine and a later HTML5 game remain separate deliverables; neither has been implemented in this documentation pass.
+
