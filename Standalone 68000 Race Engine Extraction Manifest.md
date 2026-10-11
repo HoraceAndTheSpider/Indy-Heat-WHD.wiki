@@ -1,6 +1,8 @@
 # Standalone 68000 Race Engine Extraction Manifest
 
-Updated: 9 October 2026 — **Stage 3B / pass 3: source-proven control-source mode, control-bit effects and original boost/steering processing.** Passes 1–2 retained. Native Amiga linkable closure and assembler/runtime acceptance remain open.
+Updated: 9 October 2026 — Stage 3B Pass 9 original allocation-request/admission smoke prepared; **Pass 5, corrected Pass 6, BarFly-assembled Pass 7 and Pass 8 are accepted on Amiga with `$RC=0`.** Earlier findings retained.
+
+Original earlier update: **Stage 3B / pass 5: Amiga-tested $B042 precedent, original $CD0C two-coroutine host return and $AAB0/$B042 movement smoke test.** Passes 1–4 retained; Pass 5 HUNK is statically checked but awaits on-Amiga acceptance. The independent four-car race engine remains unbuilt.
 
 This page builds on [[Standalone 68000 Race Engine Interface Contract]] (Stage 3A) and [[Live Race Memory and Vehicle Contexts]] (Stages 1A–2C). It identifies what can be retained from the *original* Indy Heat Motorola 68000 racing code, what requires a narrowly defined Amiga service boundary, and exactly which code dependencies still need tracing before a linkable module exists. The aim is **another Amiga program using this engine**, not a CPU emulator embedded in an HTML5 game or a rewrite of the physics in C/JavaScript. Original race/pit layouts are on [[Race, Car and Pit Runtime Structures]]; encoded waypoints on [[Waypoint, AI and Car Behaviour]]. Only genuinely unresolved work is on [[Further Investigation]].
 
@@ -527,3 +529,298 @@ The negative/positive calls are **conditional** on the corresponding tested bit.
 
 **Next bounded Stage 3B build step:** isolate and assemble `$A8A0/$A916` plus the shared `$A99E` dependency behind a private A5/A6 test context (or first assemble a simpler numeric leaf if needed), confirm the PC-relative `$A97C` lookup relocation and capture emitted Amiga HUNK relocations. Then extend to the original scheduler/safe host veneer and collision/AI closure. The test must run on the *Amiga* (or an Amiga emulator executing the native executable), not through an HTML5 physics implementation.
 
+
+
+## 10. Stage 3B pass 4 — physical Amiga input writer and native numeric isolation test (9 October 2026)
+
+**Scope and confidence:** inspect the concrete hardware-to-`A6+$12/+14/+16` producer, previously left unresolved in §8–9; package one bounded **original 68000 mathematical routine** into a mechanically encoded Amiga HUNK with its exact original lookup data. This is an Amiga target executable candidate, **not** a compiled/accepted racing engine, and the input routine itself has **not** been transplanted into that candidate.
+
+### 10.1 The three input words have a source-proven writer
+
+The original programme routine at runtime **`$9BC4..$9C5A`** reads both Amiga custom-chip joystick registers and a CIA fire-button input, then writes the three previously proved input mailboxes. This completes the missing original **hardware-to-control-word writer edge**; the initialisers in §8 already bind the three named player records to these words.
+
+```asm
+$9BC4  LEA       $00DFF000.L,A4  ; Amiga custom-chip register base
+$9BCA  MOVE.W    #$0303,D2       ; mask used for direction extraction
+$9BCE  MOVE.W    $000C(A4),D0   ; JOY1DAT ($DFF00C)
+$9BD2  AND.W     D2,D0
+$9BD4  MOVE.W    D0,D1
+$9BD6  LSR.W     #6,D0
+$9BD8  OR.W      D1,D0
+$9BDA  EXT.W     D0
+$9BDC  MOVE.B    $7C(PC,D0.W),D0 ; conversion table near $9C5A
+$9BE0  LEA       $00BFE001.L,A3 ; CIA-A PRA
+$9BE6  MOVE.B    (A3),D3
+$9BE8  BMI.S     $9BEE
+$9BEA  BSET      #7,D0           ; active-low fire condition
+$9BEE  MOVE.W    D0,$0012(A6)   ; input word 1: player at A6+$3DDA
+
+$9BF2  MOVE.W    $000A(A4),D0   ; JOY0DAT ($DFF00A)
+$9BF6  AND.W     D2,D0
+$9BF8  MOVE.W    D0,D1
+$9BFA  LSR.W     #6,D0
+$9BFC  OR.W      D1,D0
+$9BFE  EXT.W     D0
+$9C00  MOVE.B    $58(PC,D0.W),D0 ; same conversion table family
+$9C04  ADD.B     D3,D3           ; advance CIA input bit for second port
+$9C06  BMI.S     $9C0C
+$9C08  BSET      #7,D0
+$9C0C  MOVE.W    D0,$0014(A6)   ; input word 2: player at A6+$4146
+
+$9C10  MOVEQ     #0,D0           ; third word is keyboard-derived
+$9C12  MOVE.B    $0009(A6),D1   ; keyboard state byte
+$9C16  BPL.S     $9C1C
+$9C18  BSET      #1,D0
+$9C1C  ADD.B     D1,D1
+$9C1E  BPL.S     $9C24
+$9C20  BSET      #3,D0
+$9C24  ADD.B     D1,D1
+$9C26  BPL.S     $9C2C
+$9C28  BSET      #2,D0
+$9C2C  ADD.B     D1,D1
+$9C2E  BPL.S     $9C34
+$9C30  BSET      #0,D0
+$9C34  BCLR      #2,$000C(A6)
+$9C3A  BTST      #4,$0008(A6)
+$9C40  BNE.S     $9C50
+$9C42  BTST      #3,$0008(A6)
+$9C48  BNE.S     $9C50
+$9C4A  TST.B     $000C(A6)
+$9C4E  BEQ.S     $9C54
+$9C50  BSET      #7,D0
+$9C54  MOVE.W    D0,$0016(A6)   ; input word 3: player at A6+$4022
+$9C58  RTS
+```
+
+**Offset caveat:** consult binary opcodes when transcribing PC-indexed byte-table operands; the table lies directly following the input routine, near `$9C5C`. The exact indexed target is data-dependent. The original fire bit is incorporated into bit 7 of the produced word. This is an **input-producer** finding, not a licence to replace the game's profile-specific semantics in §9 or to assume identical keyboard/joystick mappings.
+
+**Game-specific mapping now proven:** JOY1DAT → `A6+$12`; JOY0DAT → `A6+$14`; keyboard state (`A6+$09` plus qualifiers `+$08/+$0C`) → `A6+$16`. The CIA-A PRA read and active-low button conversion feed joystick bit 7. The original routine produces input into the same words which the three player `$20.l` pointers reference. The source still does not prove **which caller/tick** invokes `$9BC4`, nor every keyboard raw-key producer, nor the precise full joystick conversion-table interpretation for every hardware state; preserve these as further Stage 3B targets.
+
+**Amiga integration consequence:** the first OS-friendly host may use Exec/Input APIs to sample devices into three equivalent words, preserving the **original game's** mapped bits, rather than directly taking over CIA/custom-chip hardware in an OS-coexisting module. A later exclusive hardware backend may reuse the original reader after defining interrupt ownership. Do not call `$9BC4` while the host's input subsystem may own those registers or treat its absolute `$DFFxxx/$BFE001` references as relocatable.
+
+### 10.2 Isolate the exact original `$B042` vector routine, not a partial car update
+
+The earliest small source slice suited to an independent HUNK test is `$B042..$B065`. Unlike the `$AA5A` speed path, which continues into additional car-state logic after updating `+$246`, **`$B042` is a complete arithmetic leaf ending in `RTS`**. It consumes `D0.w` (magnitude) and the **low byte** of `D1` (heading), looks up original signed 16-bit table words, multiplies both by the magnitude and performs **arithmetic** right shifts of six. It changes D2, D4 and A0 as well as D0/D1.
+
+```asm
+$B042  MOVE.W   D0,D2
+$B044  MOVEQ    #0,D4
+$B046  MOVE.B   D1,D4
+$B048  ADD.W    D4,D4
+$B04A  LEA      $E310(PC),A0   ; original PC-relative table; relocation needed
+$B04E  MOVE.W   (A0,D4.W),D1
+$B052  ADDI.W   #$80,D4
+$B056  MOVE.W   (A0,D4.W),D0
+$B05A  MULS.W   D2,D0
+$B05C  MULS.W   D2,D1
+$B05E  MOVEQ    #6,D2
+$B060  ASR.L    D2,D0
+$B062  ASR.L    D2,D1
+$B064  RTS
+```
+
+The original table occupies **`$E310..$E58F` = `$280` bytes**. These bytes, including signed quadrants, are provided in `tests/standalone68k/Stage3B_E310_Table.bin`. The extracted code is unchanged **except** the 16-bit displacement after `LEA` (`$32C4` in retail becomes `$001A` when the table immediately follows the 36-byte routine). All other **34/36 bytes** of the arithmetic leaf match the original image; no approximation or regenerated sine table is used. (The changed two bytes are the relocation operand.)
+
+### 10.3 Native Amiga HUNK test package and precise limits
+
+The package `tests/standalone68k/` contains a readable Motorola-syntax assembly source, the original binary lookup table and **`Stage3B_B042_HunkSmoke`**, a minimal AmigaDOS HUNK_HEADER/HUNK_CODE/HUNK_END image encoded from original 68000 opcodes. Its single code hunk has **no absolute fixups**: original routine and table are co-located and PC-relative. **Runtime update, 9 October 2026:** the owner reports the executable **compiled and ran on the Amiga**, with AmigaDOS `echo $RC` returning **0**. This is the first user-accepted original-routine Amiga runtime test; it does not prove an assembler-rebuilt matching object, a scheduler or a four-car racing engine.
+
+Its wrapper preserves nonvolatile D2/D4 and tests original vector outputs from `D0.w=$0100` with heading bytes `0`, `$40`, `$80`:
+
+| Heading | Expected `D0.l` | Expected `D1.l` | Reason |
+|---:|---:|---:|---|
+| `$00` | `$00010000` | `$00000000` | Positive X axis. |
+| `$40` | `$00000000` | `$00010000` | Positive Y axis. |
+| `$80` | `$FFFF0000` | `$00000000` | Negative X axis. |
+
+Success return to AmigaDOS is `D0=0`; failure returns `D0=20`. Assembly source and HUNK image are separate deliverables for cross-checking. **User runtime acceptance was subsequently received:** `Stage3B_B042_HunkSmoke` runs on the Amiga and reports `$RC=0`. This proves that the supplied HUNK arithmetic test executed and produced all three expected outputs on the user's Amiga setup. The emitted HUNK was still mechanically constructed, and its standalone source has not been independently reassembled/compared with BarFly/vasm in this project. Do not confuse the accepted smoke test with a four-car running engine.
+
+### 10.4 What remains before Stage 3B closure
+
+The source-proven joystick/keyboard writer closes one substantial open path. The independent first leaf now has a candidate executable image, which exercises exact original table/address relocation but **does not** exercise controller input, live car A5 contexts, A7 coroutine switching, interrupts or collisions. Remaining blockers are specific and finite: map the `$9BC4` caller/timing and keyboard producer if required for input parity; finish the reachable car routine/table/resource dependency closure, including absolute addresses and output side effects; implement an AmigaOS-safe coroutine service entry/return preserving A6/A7 and the two roots; and build/run a real HUNK smoke-test before claiming any Amiga integration success. Next work should move to a scheduler/entry veneer, not repeat the controller words or vector table identification.
+
+## 11. Stage 3B pass 5 — native Amiga coroutine-to-host return, original position integration (9 October 2026)
+
+**Purpose:** turn the accepted one-leaf `$B042` Amiga result into a meaningful native host-entry test **without first recreating the old IRQ, resource loader or menu**. The first test intentionally uses **two** zero-initialised `$31A` car-shaped contexts in a private BSS arena and a host root. It executes the **exact original `$CD0C` stack-switch instructions**, the original complete `$AAB0..$AB21` position integrator, and `$B042..$B065` with the original `$E310..$E58F` lookup data. This is a deliberately limited **synthetic scheduler harness**, not an original four-car race simulation.
+
+### 11.1 Acceptance carried forward from pass 4
+
+The owner ran `Stage3B_B042_HunkSmoke` on the Amiga and confirmed that AmigaDOS `echo $RC` returned **0**. That is an actual **user-provided hardware/emulator acceptance observation**, superseding pass 4's earlier untested-HUNK wording. The result confirms only the previously enumerated `$B042` heading test vectors. It does not establish the full car integration/scheduler or prove that the distributed `.s` was separately assembled.
+
+### 11.2 The exact scheduler primitive: controlled return to the AmigaDOS process stack
+
+The new `tests/standalone68k/Stage3B_Pass5_SchedulerSmoke` code sets up one host root plus two BSS task contexts. Each header's `+$00.l` selects the next header in the ring; each `+$08.l` holds its own saved A7. The host seeds each private task stack with a **single return address** to its entry point and then calls the original switch routine:
+
+```asm
+; Unmodified retail $CD0C..$CD17, byte-for-byte
+IH_CD0C:
+        MOVE.L   A7,$0008(A5)   ; save caller's active stack
+        MOVEA.L  (A5),A5        ; load next coroutine/header
+        MOVEA.L  $0008(A5),A7   ; restore next context's stack
+        RTS                    ; resume saved PC from new A7
+```
+
+The exact test sequence is:
+
+```text
+AmigaDOS host stack --> task 1 seeded stack --> task 2 seeded stack --> host stack
+                     --> task 1 resumed A7   --> task 2 resumed A7   --> host stack
+```
+
+Task 1 and task 2 each advance a shared BSS `resumeCount` **after being resumed a second time**; only `resumeCount == 2` passes. This distinguishes a real saved-stack continuation from simply calling the task functions on the host stack. The test preserves the host's D2, D3, D4, D7, A5 and A6, restores the original host A7 by following the root context, and makes its only AmigaOS library calls **after** returning to that root. In particular, the test installs **no** interrupt handler and makes **no DOS calls** from a car stack; ordinary AmigaOS system interrupts may still occur, so this smoke test does not prove the full asynchronous scheduling model.
+
+**Original versus new code:** the four `$CD0C` instructions above are original. Task seeding, the synthetic three-node ring, two-round scheduling, host register-save veneer, PASS/FAIL output and BSS allocations are **new Amiga test code**. The test does not transplant original `$CD02/$CD08` dual scheduler roots or the IRQ routine `$6B96`. Nor does it allocate/free a car via `$C776/$CD18`. Those operations remain required for the full engine.
+
+### 11.3 Use the complete original `$AAB0` integrator rather than a fabricated car-step routine
+
+The original call chain from each synthetic task is:
+
+```text
+TaskEntry  --BSR.W-->  IH_AAB0 [$AAB0..$AB21 original]
+                          |
+                          +--BSR.W--> IH_B042 [$B042..$B065 original]
+                                          |
+                                          +--PC-relative original table $E310..$E58F
+```
+
+**Only two original instruction operands are re-linked:** the 16-bit BSR displacement within `$AAB0` to the new `$B042`, and the 16-bit LEA displacement within `$B042` to the local original lookup table. The rest of these **114 + 36 bytes**, and the **640-byte table**, are preserved. The original helper performs 16.16 planar/height integration, writes the car display-node coordinates, damps auxiliary motion and applies its original height/vertical-motion handling. It needs valid readable/writable car fields throughout the `$31A` allocation; the BSS context supplies them. No menu or race-graphics calls are made by these two leaves.
+
+The test intentionally **supplies** `A5+$246.w=$0100` (speed), zeros the other context data and selects heading `A5+$272.b=$00` for task 1 and `$40` for task 2. With no initial additional X/Y velocity, the original integral arithmetic yields:
+
+| Task | Input heading | Expected `A5+$250.l` (X) | Expected `A5+$258.l` (Y) |
+|---|---|---|---|
+| 1 | `$00` | `$00010000` | `$00000000` |
+| 2 | `$40` | `$00000000` | `$00010000` |
+
+This tests the input speed **being consumed** by the original position integrator, **not** the original `$AA5A` acceleration/forward-speed routine. Do not mark speed dynamics or any AI/collision stages as parity-proven from this result. The original arithmetic routines still use 68000 signed multiplication and bit-exact lookup values, not host-floating-point approximations.
+
+### 11.4 Native Amiga HUNK format: a genuine relocated BSS and visible AmigaDOS result
+
+The mechanically encoded test image is composed of:
+
+- A `HUNK_CODE` section carrying the synthetic host wrapper, original `$CD0C/$AAB0/$B042` routines, original table and PASS/FAIL strings.
+- A **separate zero-initialised `HUNK_BSS`** region holding one `$0C`-byte host root, two `$31A`-byte car-shaped contexts, two 256-byte task stacks and a word-sized resume counter (plus alignment). It is **not** a hard-coded fixed-address retail workspace.
+- A `HUNK_RELOC32` section with **12** relocatable absolute pointer operands from code to BSS. PC-relative calls/table references use relocated 16-bit displacements and require no HUNK absolute fixup. The corresponding `.s` source is included for native BarFly/vasm assembly comparison.
+
+The image currently measures **1,408 bytes on disk**, with a 1,292-byte code hunk and a 2,116-byte BSS allocation. Its byte preservation, pointer relocations, original source signature and HUNK record structure were **statically verified** in the authoring environment. There has been **no second on-Amiga runtime acceptance yet** for this new image, no independent BarFly object listing and no two-root IRQ scheduler integration. The previous Pass 4 `$RC=0` must not be mislabelled as Pass 5 acceptance.
+
+The new executable prints a clear Shell line (`Stage 3B P5 PASS...` or `Stage 3B P5 FAIL...`); it returns `D0=0` on verified success and `D0=20` on failure. The print is done via `exec.library` `OpenLibrary`/`CloseLibrary` and AmigaDOS `Output`/`Write` (available in 1.3; unlike the V36-only `PutStr`), only after the host stack is active again. If DOS cannot be opened, it returns 20 without printing. **Run it as an AmigaDOS programme**, not a raw bare-metal load or native macOS/Linux binary.
+
+This limited test has two significant architectural results:
+
+1. It demonstrates a concrete design for preserving original 68000 task A5/A7 state while **returning to an AmigaOS process** between finite task slices, instead of performing an illegal AmigaOS interrupt-time stack swap. The design remains **provisional until the executable runs on the Amiga**.
+2. Its BSS relocations demonstrate how a non-fixed memory base can be used while retaining original A5-relative vehicle field offsets. The full engine will additionally need independent dynamically allocated contexts, A6-global compatibility storage, players, route/pit/surface buffers and separate interrupt/timebase ownership.
+
+### 11.5 Stage 3B follow-up bounded to what this test does NOT prove
+
+1. **Amiga acceptance:** run the Pass 5 HUNK and capture printed PASS/FAIL and `echo $RC`; if it fails, inspect the first failed check or a relevant exception **without re-opening the settled lookup-table research**. An assembler re-build and HUNK relocation compare are useful next evidence.
+2. **Real four-car scheduling:** move from a two-task synthetic ring to four original `$A16C/$A176/$A180/$A18A` task entry points, incorporating original `$C776` allocation, both scheduler roots and `$CD18` teardown. A host entry veneer must not permit Exec calls from live original car stacks.
+3. **Tick/IRQ and effects:** choose safe host-delivered ticks and explicitly model the original `$CD44`/`$CD5A` waits and `$6B96`-side ordering without installing the original vector under AmigaOS. Trace remaining transitive AI/contact/effect calls before excluding any routine.
+4. **Dynamic input/resources:** attach the proven `$9BC4` joystick/keyboard word producer or its correctly mapped AmigaOS adapter, prepared `$82` race and 4×`$124` players, native routes/pits/maps; keep all buffers until task retirement.
+5. **Parity:** only then compare first car positions/heading/waypoints/acceleration with the original runtime, and verify race finish followed by a fresh second race. Do **not** declare a standalone race engine implemented from one scheduler smoke test.
+
+**Stage 3B pass 5 status:** exact original coroutine, vector and position routines are packaged into a candidate Amiga HUNK which supports distinct BSS task stacks and returns to an AmigaDOS host. The prior `$B042` HUNK is accepted on the Amiga (`$RC=0`). **Pass 5 has static verification only and awaits user runtime testing.** This is an extraction/host-entry proof of concept, not full Stage 3B closure.
+
+## 12. Stage 3B Pass 6 — four-car Amiga arithmetic/scheduling smoke test (9 October 2026)
+
+**Acceptance brought forward from Stage 3B Pass 5:** The project owner ran `Stage3B_Pass5_SchedulerSmoke` on an Amiga and confirmed that it **displayed PASS and returned AmigaDOS `$RC=0`**. That is direct live acceptance of the original `$CD0C` cooperative switch, `$AAB0` position update and `$B042` mathematical lookup within the two-car synthetic harness. This is stronger than the original Pass 5 *statically validated candidate* status, but it does **not** prove the game’s real task constructor, dual-root ISR, AI or complete four-car cycle.
+
+### 12.1 Pass 6 test target and contents
+
+The next native Amiga test is `tests/standalone68k/Stage3B_Pass6_FourCarsSmoke` (AmigaDOS HUNK executable). The full corresponding assembler source is `tests/standalone68k/Stage3B_Pass6_FourCarsSmoke.s` and the original table file is `tests/standalone68k/Stage3B_E310_Table.bin`.
+
+This explicitly **extends the accepted Pass 5 harness rather than claiming the original four-car task allocator is already extracted**:
+
+- Four separate **test** A5 context buffers (`$31A` bytes apiece, padded separately for four-byte alignment) and four independent **256-byte test stacks** live in private HUNK BSS; a root scheduler header points through all four and back to itself. This is *not* the original `$9D48` runtime allocator and does not exercise `$CD18` free.
+- The **byte-identical original `$CD0C..$CD17`** cooperative switch passes through the four tasks before returning to the AmigaDOS host. Four calls from the host exercise **four complete synthetic update rounds per car**, so each task is scheduled four times and yields after each speed/position update.
+- The `$AA5A..$AA83` **original speed arithmetic** is included unchanged, with an explicitly **synthetic RTS** appended where the original routine enters additional `$AA84..$AAAC` conditional effects. Therefore this is an **isolated speed law smoke test**, **not** a complete extraction of the original `$AA5A` routine with all conditional behaviour. This portion tests acceleration, speed capping and non-negative speed without needing an unrelated effect service.
+- The **original `$AAB0..$AB21` position integrator** and **`$B042..$B065` vector calculation** are preserved with only their relative `BSR/LEA` operands retargeted. The exact original 640-byte table `$E310..$E58F` is carried forward from the already accepted Pass 4/5 tests.
+- A5 `$2DA.w` is used strictly as a **harness-only per-car update counter** (four after four root service calls); it is *not* a proposed production meaning for that field. A5 `+$2DE.b` bit 2 is fixed to 1, avoiding unrelated vertical-velocity adjustment, and preset controls replace human/CPU input. `A5+$2E4.w` is 1 in this test but the test uses the isolated speed law and does not execute the original conditional tail.
+- AmigaDOS 1.3-compatible `Output` and `Write` report **PASS** or **FAIL**, with `$RC=0` or `$RC=20` respectively; DOS library calls occur only after the original coroutine switch returns to the main AmigaDOS caller.
+
+### 12.2 Exact input profiles and expected four-update results
+
+Each synthetic task begins with its own starting speed, signed acceleration, speed cap and original 8-bit heading. Numbers are original 16-bit speed/acceleration words and 16.16 world positions; all four original headings exercise the same untouched vector lookup.
+
+| Task | Heading | Initial speed | Accel (`+$244.w`) | Cap (`+$24C.w`) | Expected speed after 4 | Expected X (`+$250.l`) | Expected Y (`+$258.l`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | `$00` (+X) | `$0000` | `+$0040` | `$0100` | `$0100` | `$00028000` | `$00000000` |
+| 1 | `$40` (+Y) | `$0000` | `+$0060` | `$0100` | `$0100` | `$00000000` | `$00032000` |
+| 2 | `$80` (−X) | `$0000` | `+$0080` | `$00C0` | `$00C0` | `$FFFD4000` | `$00000000` |
+| 3 | `$C0` (−Y) | `$0080` | `−$0020` | `$0100` | `$0000` | `$00000000` | `$FFFF4000` |
+
+The test checks **all sixteen** task-result categories: count, speed, world X and world Y for each of four tasks. A single mismatch returns FAIL. Fixed-case calculations are deterministic; the real game’s inputs and cadence are **not** under test here.
+
+### 12.3 Native HUNK/static verification and original instruction boundaries
+
+The Pass 6 file has a CODE HUNK and independent zero-initialised BSS HUNK, using **17 relocation-longword references** into the latter. An authoring-side static check verifies HUNK structure, even-aligned A5/stack records, valid relocation offsets, exact original `$CD0C` bytes, exact `$AA5A..$AA83` bytes, exact `AAB0/B042` bodies except their two relocated PC displacements, and the bit-identical `$E310` table. No original fixed `$1000` runtime address or `A6=$E590` needs to be mapped for this isolated test.
+
+```asm
+; Test task: repeat a full original speed-arithmetic + position step,
+; then yield through the original coroutine service.
+TaskLoop:
+        bsr.w IH_AA5A_Core        ; $AA5A..$AA83 original bytes + synthetic RTS
+        bsr.w IH_AAB0             ; $AAB0..$AB21 original position
+        addq.w #1,$02DA(A5)      ; test-only counter
+        bsr.w IH_CD0C             ; byte-identical $CD0C switch
+        bra.w TaskLoop
+```
+
+The HUNK is a **mechanically encoded and statically checked native Amiga image**, just as in Pass 5 before its user test. The assembler source is supplied for BarFly/other Motorola assemblers. The first supplied Pass 6 image failed because the two expected position constants above were incorrect; the corrected HUNK was subsequently accepted by the owner on the Amiga.
+
+### 12.4 Pass 6 failure diagnosis and corrected image
+
+The failed image compared car 1's final +Y coordinate with `$0002C000` and car 2's final −X coordinate with `$FFFD0000`. Applying the unchanged original `$AA5A..$AA83` speed arithmetic gives:
+
+- car 1: `96, 192, 256, 256` → `800 × $100 = $00032000`;
+- car 2: `128, 192, 192, 192` → `704 × $100 = $0002C000`, negated on heading `$80` → `$FFFD4000`.
+
+The wrong expectations therefore force the visible FAIL path and `$RC=20`. The corrected image and source use `$00032000` and `$FFFD4000`. No original routine bytes, coroutine stack-switch instructions, BSS relocations, or `$E310` table bytes were changed. This is a harness expectation defect, not a demonstrated regression in the extracted original code. The corrected result is still **not accepted** until the owner runs it on the Amiga and reports the message and return code.
+
+### 12.5 Scope of the next extraction
+
+This completes a bounded four-context, repeated-update *smoke candidate*, not the entire Stage 3B engine extraction. The next technical boundary, once Pass 6 is accepted, is to replace the synthetic context/ring and fixed calls with the **original `$9D48 -> $C776/$CDC8` scheduler-aware construction**, followed by a controlled **`$CD18` task retirement/heap reuse** test. Only after that should the original per-car AI/control, pits, collisions and event-driven dual-root timing be attached. The AmigaOS-friendly host must continue to own any IRQ setup and chipset/DOS service calls; do not call Exec from active original car stacks.
+
+## 13. Stage 3B Pass 7 — four-context constructor/retirement/reuse boundary
+
+The corrected Pass 6 four-car scheduler and movement test has now been run by the project owner on the Amiga and accepted. Pass 7 is the next deliberately bounded native executable.
+
+Pass 7 validates the source-proven ownership contract around the original constructor and exit path without pretending that the retail allocator can already be called safely from an AmigaDOS process. It checks:
+
+- four separate `$31A`-sized A5 context records;
+- the original `$9D48` creation order (cars 2, 1, 3, 0) and permanent A6 pointer slots `$45CA/$45C6/$45C2/$45BE`;
+- the `$20C` epoch pointer, `$210` generation snapshot, `$214` allocation size and `$278` car selector fields;
+- all four scheduler links and the twelve established `$304/$308/$30C` opponent pointers;
+- host-safe equivalent effects of `$CD18`: unlink, decrement `$18E8`, and return the corresponding allocation to a four-slot reuse mask;
+- a second four-context construction/retirement cycle using the same context blocks.
+
+The package includes exact retail byte slices for `$9D48..$9DE4`, `$C776..$C808`, `$CDC8..$CE3E` and `$CD18..$CD40` as reference data. The executable does **not** execute the complete retail `$C776/$CDC8/$CD18` chain yet. Their transitive allocator, scheduler-root, A6 and protected-section dependencies remain the next integration boundary; the executable instead uses a host-owned adapter which preserves the proven field and lifecycle relationships. Therefore a PASS will accept this bounded constructor/retirement contract test only, not full retail dynamic allocation parity.
+
+The supplied source was assembled with BarFly and the resulting native executable passed on the Amiga with `$RC=0`; this is the accepted Pass 7 result. The mechanically encoded companion HUNK in the package failed at runtime. That discrepancy is now a separate investigation item: compare the BarFly output against the mechanical image before using the mechanical encoder for later deliverables.
+
+## 14. Stage 3B Pass 8 — original `$C7FC..$C807` epoch-field smoke
+
+Pass 8 is the next bounded native test after the accepted BarFly Pass 7 result. It executes the exact retail constructor field writer extracted from `Disk.1`:
+
+```asm
+LEA     $18C4(A6),A2
+MOVE.L  A2,$20C(A0)
+MOVE.W  (A2),$210(A0)
+```
+
+The host-owned harness prepares four independent `$31A`-sized A5 records, calls the original bytes for all four records, advances the shared epoch from `$1234` to `$1235`, calls the same original bytes again, and checks both the live epoch pointer at `+$20C` and the generation snapshot at `+$210`. The full `$C776/$CDC8` allocator/scheduler chain remains outside this pass.
+
+The candidate is a native Amiga HUNK with a separate zero-initialised BSS hunk and nine relocations into that BSS. Its DOS reporting veneer uses the corrected `JSR d16(A6)` encoding identified after the mechanically encoded Pass 7 image failed. The owner ran this pass on the Amiga, reported PASS, and confirmed `$RC=0`. This accepts the original epoch-pointer/snapshot leaf, not the full `$C776/$CDC8` allocator/scheduler chain.
+
+## 15. Stage 3B Pass 9 — original `$C776` request and host admission seam
+
+Pass 9 is the next bounded test after the accepted original `$C7FC` epoch-field leaf. It executes the exact request-producing prefix of retail `$C776`:
+
+```asm
+MOVEQ   #0,D0
+MOVE.L  #$31A,D1
+```
+
+The retail branch to `$C7C6` is intentionally not entered. That branch reaches the original allocator and custom-chip critical-section path, which is not yet safe to call from an AmigaDOS host. A new host-owned admission veneer consumes the original `D0/D1` request contract, admits four separately named `$31A` BSS records in the documented car order `2,1,3,0`, preserves the A6 pointer-slot mapping, calls the exact accepted `$C7FC..$C807` field writer, and inserts the records into a host-owned scheduler-root-shaped ring. The cycle is repeated after resetting the host arena's four-slot free mask.
+
+The exact retail `$C776..$C808` and `$CDC8..$CE3E` slices are included as reference data. The executable does **not** claim to execute `$C7C6`, `$CDC8`, `$B8A8` or the retail allocator. A PASS will establish the original allocation-request contract plus a safe host admission/ring boundary; it will not establish full dynamic retail allocation or scheduler parity. The HUNK is statically checked and awaits Amiga execution.
