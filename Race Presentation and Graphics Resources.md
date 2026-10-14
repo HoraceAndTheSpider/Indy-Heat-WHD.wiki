@@ -14,7 +14,7 @@ Current established meanings:
 | --- | --- | ---: | --- |
 | `$05` | Pit crew | 304 | established; four 76-frame colour families |
 | `$06` | Car damage/debris effects | 64 | strong data/visual evidence |
-| `$07` | Damaged-car smoke plume | 11 | strong data/visual evidence; exact consumer link still narrow/unresolved |
+| `$07` | Smoke, including native Turbo-use spawn | 11 | `$A99E->$B520` original producer proven; additional smoke contexts may exist |
 | `$08` | PIT-board attendants | 64 | established; four 16-frame colour families |
 | `$09` | Grass / gravel tyre spray | 56 | established; eight directional seven-frame groups, generated from tyre-contact processing on slowdown surfaces |
 | `$0A` | High-damage car-on-fire overlay | 33 | user-confirmed in game |
@@ -453,6 +453,27 @@ The following identities are already useful enough to retain even though not eve
 | `$0A` | 33 | high-damage car-on-fire overlay |
 | `$0D` | 17 | speedometer |
 | `$0E` | 6 | speedometer / pit-status overlay |
+
+## Original graphical-effect producers and native event lifecycle (13 October 2026)
+
+Earlier palette, frame and BOB-format identifications on this page remain valid. The following are *source-proven task-producing callsites*, not yet a promise that Pass 58 renders the original effects. The detailed original instruction windows and source hashes are retained in [[Stage 3B - Original Race Effects and Event Tasks]].
+
+| Bank / event | Retail production path | Original event context and presentation boundary |
+|---|---|---|
+| `$05` pit crew | `$A640 -> $B1A8`, direct `$C790` allocation | crew gfx descriptor `$42C4`; service owner pointer `event+$232` |
+| `$06` collision debris | `$ACA8 -> $B4A0` via `$C780` | graphic descriptor `$42A0`; impact/cooldown producer, reachable from original wall and opponent collision branches; not wall-exclusive |
+| `$07` smoke | `$A99E -> $B520` via `$C780` | `$42D0` bank 07 descriptor is **directly Turbo-linked**; not exclusively a damage-smoke identifier |
+| `$08` warning attendant | `$ACE4 -> $B33E` | `$427C` attendant producer, distinct from `$0E` status notice boards |
+| `$09` grass/gravel spray | `$AFA4 -> $B4F0`, selector `$B4FE` | `$4288` rough-contact effect, subject to speed/pit gate |
+| `$0A` fire | severe damage `$AC44 -> $B3EA` | `$4294` fire descriptor, original damage-reserve producer |
+| `$0B` overlay | severe damage `$AC38 -> $B534` | `$42B8` task in this native path; visual out-of-fuel identity does not prove an exclusive fuel-only caller |
+| `$0C` related smoke/fuel effect | `$B52A` selector identified | independent origin/production and exact `$0B/$0C` interplay require further runtime proof |
+| `$0E` HUD/PIT notice | descriptor `$4390` established | complete native status/notice trigger and animation timing still need integration |
+| `$38` car art | normal `$AB24` car rotation selector established | two extra 40-frame families per 112-frame perspective block need source-proven selection; do **not** call both 'shake' |
+
+The shared original `$C780` routine wraps `$C790/$C7BE` event allocation. `$C790` records the event code entry, requests a new **`$244`-byte coroutine context**, and yields through `$CD0C` and retries when allocation fails. `$C780` additionally copies spawning-car projected X/Y (`car+$216/+$218`) into the event's screen-position slots; many callers set `event+$232.l = A5` as the owner. These allocations are **not** the four `$31A` car contexts, and cannot be replaced with synchronous host draws without altering the original lifecycle. Preserve the original event frame timing, owner association, task retirement and original graphics descriptor selection in later bounded passes.
+
+The original warning `$ACE4` and pit-crew `$A640` pathways have dependencies on event admission/scheduler state, so owner-tested fuel depletion or physical pit commitment is **not** evidence that attendant/crew animations are working. Do not create independent host animations or assert original screen effects without observing their native tasks.
 
 ## Settled findings that should not be re-researched
 

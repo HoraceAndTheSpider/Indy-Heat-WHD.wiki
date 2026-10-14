@@ -534,6 +534,47 @@ Pit pickup reads `+$216/+$218` screen position and `+$2DE` state, while pit targ
 **Not resolved and not silently named:** complete `+$216..+$319` field-by-field classification; control bit meanings and AI-versus-human dispatch; detailed source of vertical impulse and non-driven planar terms; four-wheel collision/surface state; exact fuel, turbo, damage and pit servicing state; `+$274/+$276` heading reference semantics; `+$2D2..+$2E5` flags/counters; all alternate `$38` frame ranges; original update call order and scheduling; race exit/task teardown. These remain in **one** list on [[Further Investigation]]. They are **follow-up routine-specific extraction questions**, not missing allocation/stride/ownership. Do not claim this Wiki map recreates complete gameplay or constitutes a standalone module.
 
 
+## Stage 3B reconciled live fields, original-control paths and effect coroutines (13 October 2026)
+
+The original Stage 1A/1B/1C and Stage 2/2B/2C source-level construction, lifetime and retirement findings above/below remain retained. This section updates *later established consumers* of the same fields; where early Stage 1C explicitly marked an item unknown, the later Stage 3B evidence takes precedence rather than implying an unresolved allocation/ownership question.
+
+| Native context field | Confirmed consumer / purpose | Current standalone status at owner-accepted Pass 58 |
+|---|---|---|
+| `A5+$244.w` | Commanded signed acceleration/braking delta; also original `$A7D2` MPG fuel-drain operand after `MOVE.L` / `SWAP` | Original calculation active; **not** a fuel formula based on current speed |
+| `A5+$246.w` | Forward speed, used by movement/speed cap and `$A9D2` pit speed gate | Original speed/physics active; distinct from fuel multiply operand |
+| `A5+$248.w` | `$A854` Tyres-derived steering increment **and** heading-error/corner-throttle threshold | Original leaf present; host-cleared CPU-mode bit suppresses original 50% mode increase |
+| `A5+$24A.w / +$24C.w` | Base/live Engine speed cap from `player+$E2`; damage and exhaustion can reduce live cap | Retail consumer integrated; standalone player initial upgrade context not full retail yet |
+| `A5+$2D2.w` | Native damage reserve, original start `$0200` | Distinct from fuel; source and native diagnostic available |
+| `A5+$2D8.w` | Delays opponent waypoint-conflict preference switching; original `$A23C=$00C8` | Start gate not yet reproduced consistently in live host |
+| `A5+$2DE` bit 0 | Generated/CPU control classification from `player+$5F.b` | Host clears it during P58 live admission; bounded P59 priority |
+| `A5+$2DE` bits 1 / 2 / 7 | Pickup vertical-band, committed service, request control respectively | Some paths original, pit release remains host shortcut |
+| `A5+$2E4.w` | MPG fuel reserve, original start `$7FFF` | P58 Amiga low and empty seen; source RNG path included but activity unobserved |
+| `A5+$2E6.l / +$2EA.l` | Associated player / selected `$16`-byte pit record | Original ownership established |
+| `A5+$2EE.l / +$2F6.l` | Preferred and alternate A/B descriptor pointers | Original `$AEBA` swap source-proven but host stubbed |
+| `A5+$2F2.l` | Currently selected active descriptor (including C where appropriate) | Original `$A3A2/$A4FE` processing active |
+| `A5+$2FA.w` | Native pit timer/cooldown (`$0190` initial; `$00C8` upon original `$A6D6` release) | Original service/release not yet integrated |
+| `A5+$2FC.l / +$300.l` | Nearest physical waypoint and its signed-link steering target | Updated only on `(A6+$18EC&3)==A5+$278` original phase |
+| `A5+$304 / +$308 / +$30C` | Other three live car context pointers, used in `$A43E` pointer-identity conflict testing | Original relationships established |
+| `A5+$310 / +$312 / +$314` | Car-specific condition / AI Turbo cooldown / Turbo timer | Counters/condition observed but full Turbo activation deferred |
+
+### Fuel operand: original `MOVE.L`, `BMI`, `SWAP`, `MULU.W`, `LSR.W`
+
+The original `$A7DC MOVE.L $0244(A5),D0` loads **two words**: signed command at `car+$244.w` in the high half and forward speed at `car+$246.w` in the low half. `$A7E0 BMI.S` skips the nonnegative drain branch for a negative command; `$A7E2 SWAP D0` moves command into the low half, followed by `MULU.W (11−player+$CC),D0`, `LSR.W #1,D0`, and `SUB.W D0,car+$2E4`. Preserve original word-width/condition-code behaviour; do **not** rewrite the input as a speed-dependent formula. `$ACE4` low-fuel notification remains an external callback boundary in P58, even though fuel-low and fuel-empty status were accepted on Amiga.
+
+### CPU steering and phased route selection
+
+Original `$A1E0/$A1E8` constructs control-source bit 0 of `$2DE` from the selected player and `$A382/$A87E` branches distinguish generated versus sampled-input modes. `$A854` derives `+$248` from Tyres and scales it by 1.5× for CPU mode; `$A8A0` uses **that very word** as the turn increment and `$A412` uses it to gate corner acceleration. Pass 58's `HostAdmitOneLiveRoute` clears `$2DE` bit 0 before live movement and its manual red branch calls `$A43E`, unlike the original sampled-input branch. Preserve the original source differences during integration rather than adding host speed/turn bonuses.
+
+`$A4FE..$A53D` writes `+$2F2` every call but only updates `+$2FC` and `+$300` on the original per-car tick phase. `$B0C0..$B105` scans `descriptor+$08.w` ordinary physical six-byte records with Manhattan <=48 and squared-distance minimum, excluding the boundary from nearest consideration; an ordinary link **may** still target that boundary. A no-in-radius candidate can leave a descriptor pointer in A0, not null; the caller does not add a safe fallback. `$AEBA..$AEC9` swaps preferred descriptors `+$2EE/+$2F6` on a native `$A43E` other-target conflict when `$2D8` permits; Pass 58 uses a counter-only shim there. These are separate *preference*, *active route* and *steering target* states.
+
+### Event context admission and ownership are separate from four car contexts
+
+Original `$C780/$C790/$C7BE` creates `$244`-byte **event coroutines**; `$C790` passes the event entry point in A0 to the allocator and yields through `$CD0C` when no task is available, retrying later. `$C780` additionally copies the spawning car's projected screen X/Y (`A5+$216.w / +$218.w`) into matching event state, and spawners commonly set `event+$232.l=A5`. `$A640` pit crew uses `$C790` directly; `$ACA8` debris, `$AFA4` spray, `$ACE4` warning and `$A99E` Turbo smoke use `$C780`. Event tasks must follow original lifecycle/retirement rather than synchronous host animations; they are not `$31A` car tasks or `$124` player records. Graphic producers and exact original source windows are on [[Stage 3B - Original Race Effects and Event Tasks]].
+
+### Remaining original-vs-host distinction
+
+The owner accepted Pass 58 (`RC=0`) with original motion, surface/rough contact, wall rebound, opponent collision, damage, running counters, MPG fuel threshold/exhaustion, height rendering and lap progression; its `RNG`, vertical impulse, damage-cap depletion/restoration were **not exercised in that particular run**, not failures. Original pit servicing, A/B opponent preference swap, generated CPU-mode classification, Turbo request/action and full original event-task presentation remain later source-first integration items. Do not infer status from earlier Stage 1C labels that predate these accepted passes.
+
 ## Stage 2 — Original race execution, scheduler and interrupt call graph (9 October 2026)
 
 ### Scope, source and confidence

@@ -824,3 +824,17 @@ MOVE.L  #$31A,D1
 The retail branch to `$C7C6` is intentionally not entered. That branch reaches the original allocator and custom-chip critical-section path, which is not yet safe to call from an AmigaDOS host. A new host-owned admission veneer consumes the original `D0/D1` request contract, admits four separately named `$31A` BSS records in the documented car order `2,1,3,0`, preserves the A6 pointer-slot mapping, calls the exact accepted `$C7FC..$C807` field writer, and inserts the records into a host-owned scheduler-root-shaped ring. The cycle is repeated after resetting the host arena's four-slot free mask.
 
 The exact retail `$C776..$C808` and `$CDC8..$CE3E` slices are included as reference data. The executable does **not** claim to execute `$C7C6`, `$CDC8`, `$B8A8` or the retail allocator. A PASS will establish the original allocation-request contract plus a safe host admission/ring boundary; it will not establish full dynamic retail allocation or scheduler parity. The HUNK is statically checked and awaits Amiga execution.
+
+
+## Pass 44 — retained opcode bytes converted to genuine 68000 source
+
+The owner explicitly requires a **disassembled, relocatable original game engine**,
+not executable `dc.w` streams or a replacement engine written from scratch.
+Pass 44 converts 21 previously embedded executable source ranges (~738 bytes)
+to true Motorola 68000 instructions, preserving identical final machine code.
+The complete original HUNK matches P43 byte-for-byte before the P44 title/status
+changes; those text-only updates account for the 40 changed bytes. See
+[[Stage 3B Pass 44 - Retail Instruction Disassembly]] for original address
+provenance and the remaining `dc.w` executable placeholders awaiting conversion.
+This is source-readability/extraction progress only; collisions and off-road
+behaviour remain outstanding. Acceptance awaits the owner's BarFly test.

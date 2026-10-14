@@ -17,6 +17,13 @@
 - [[Race Presentation and Graphics Resources]]
 - [[WHDLoad Runtime Overrides and Custom Track Loading]]
 
+**Standalone original 68000 engine — current extracted findings**
+- [[Stage 3B Pass 58 - Original MPG Fuel and Empty-Fuel Random Return]]
+- [[Stage 3B - Fuel Damage and Native Pit Service]]
+- [[Stage 3B - CPU Route Steering and Difficulty]]
+- [[Stage 3B - Original Race Effects and Event Tasks]]
+- [[Stage 3B - Pass 58 Acceptance and Pass 59 Handover]]
+
 **Editor reference**
 - [[Circuit Editor Operations]]
 - [[Editor and Track Package Workflow]]
@@ -26,5 +33,3 @@
 
 **Open work (single page)**
 - [[Further Investigation]]
-
-

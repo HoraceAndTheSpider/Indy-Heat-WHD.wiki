@@ -118,6 +118,78 @@ The retail data shows that sequence gaps can be meaningful across routes: a sequ
 
 The high bit of `+2.b` is a separate proved **AI Turbo** marker used by the AI path. It is route-specific data.
 
+## Native AI route acquisition, target ownership and A/B switching (13 October 2026)
+
+These are original 68000 instruction findings, distinct from the circuit-authoring waypoint byte format established above. The complete opcode transcriptions and original source extracts are retained on [[Stage 3B - CPU Route Steering and Difficulty]]; the original-car context contract is on [[Live Race Memory and Vehicle Contexts]]. **Pass 58 is owner-accepted on Amiga with `RC=0`; the following missing integrations are not thereby proven.**
+
+### Nearest waypoint admission is a physical record scan, not route-link traversal
+
+The original `$B0C0..$B105` scans **ordinary physical six-byte entries** from the selected route descriptor's base pointer; `descriptor+$08.w` is the ordinary-record count. The boundary record is **not** separately considered as a nearest candidate, although it remains a legitimate destination of a signed `waypoint+$04.w` link. Illinois has physical ordinary candidates A indices 0–45, B 46–91 and C 92–136; their respective boundaries at 46, 92 and 137 must not be included in the nearest scan. The source uses `DBRA` and six-byte stepping, not traversal of linked successor order.
+
+Selection first admits candidates with `abs(dx)+abs(dy) <= 48`, then keeps the smallest squared distance `dx²+dy²`. At equal squared distance the first **physically stored** candidate wins. Where no ordinary point falls inside the limit, the retail routine can leave `A0` referring to the descriptor; it does **not** promise a null pointer or a safe synthetic fallback. `$A4FE` currently does not test a separate not-found flag before dereferencing `+$04.w`. Custom circuits must provide sensible ordinary waypoint coverage; neither a disconnected boundary record nor a nearest-candidate failure justifies rewriting a retail pointer as a host-chosen target.
+
+`$A4FE..$A53D` always sets the selected active route descriptor `car+$2F2.l`, but only replaces `car+$2FC.l` (nearest acquired record) and `car+$300.l` (that record's linked next steering target) when `(A6+$18EC.w & 3) == car+$278.w`. These **three different temporal states** must be sampled separately on original cadence; do not force four-car simultaneous retargeting.
+
+### Opponent-triggered A/B preferred-route pointer swap
+
+The source at `$A43E..$A491` follows `car+$300.l`'s signed successor link and compares **pointer identity**, not X/Y proximity, with the other three cars' `+$300` steering target pointers, obtained using `car+$304/+$308/+$30C`. When the original `car+$2D8.w` gate has expired, equal pointers reach `$A48E BSR.W $AEBA`. The original constructor `$A23C` seeds `car+$2D8.w=$00C8`, so an immediate start-frame swap is not equivalent to retail operation.
+
+The **complete original** `$AEBA..$AEC9` 16-byte preference swap is:
+
+```asm
+MOVE.L  $02EE(A5),D0
+MOVE.L  $02F6(A5),$02EE(A5)
+MOVE.L  D0,$02F6(A5)
+RTS
+```
+
+It swaps the original A/B preferred descriptor pointers `car+$2EE.l / +$2F6.l`. It does **not** immediately rewrite `+$2F2`, `+$2FC`, `+$300`, route C or any authored route link. `$A3A2` subsequently chooses the preferred route unless a genuine pit condition selects C; `$A4FE` stores the selected descriptor and retargets according to the phased reacquisition gate. Pass 58 currently redirects this retail call to `Host_AEBA_OpponentBoundary`, a **counter-only stub**, so this exact behaviour is a bounded subsequent native extraction task.
+
+### Original CPU-mode Tyres calculation, corner drive and Turbo requests
+
+The original `$A854` writes `car+$248.w` from `player+$A0.w` Tyres with base `$0280 + 40 × amount`, then increases the result by **50%** (with the original word arithmetic) when generated/CPU mode `car+$2DE` bit 0 is set. This is **both** the steering turn increment used by `$A8A0` for opposing input bits 1 and 3 (subject to `A6+$42A4` steering enable) and the heading-error tolerance used in `$A412` to suppress acceleration on demanding corners. It is not a universal yellow-only difficulty factor. Original `$A1E0/$A1E8` classifies CPU mode using `player+$5F`; Pass 58's live host clears `car+$2DE` and therefore does not retain native CPU-mode steering authority yet.
+
+`$A4E8` seeds per-car AI Turbo cooldowns in order 400, 380, **340 (car index 2 / yellow)** and 360. At an eligible marker (high bit at the original waypoint's `+$02.b`), `$A43E` requests Turbo on generated input `car+$2E1` bit 0. Actual activation is stock-limited (`player+$34`), obeys current/previous input-edge rules in `$A8A0/$A916`, and depends on native `$A99E/$A98C` countdown/effect handling. Pass 58's generated-control host adapter masks `$2E1` with `$008A` and therefore discards this request; don't infer that Turbo opportunities or yellow's actual pace have been accepted. For Illinois main-cycle ordinary records, Route A has **24** Turbo-marked nodes and Route B **14** (34 linked main-cycle nodes apiece); initial original Illinois CPU/Y-side choices and the P58 demonstration are not identical, so comparisons must control route as well as upgrade stock and cadence.
+
+The P58 red manual-controller adapter also invokes `$A43E` after route acquisition, whereas the original `$A382` sampled-input dispatch bypasses that CPU post-steering branch to `$A492`. Restore/test the original human/CPU dispatch independently; do not change lap or pit behaviour while correcting CPU-mode classification.
+
+### Source-first nearest/admission and route acceptance matrix
+
+The following are **test requirements, not claimed Amiga results**. No special host fallback or artificial A/B switches may be substituted for the retail opcodes.
+
+```csv
+test_id,setup,source-predicted result,target-runtime observation required
+N1,two ordinary points; one boundary placed exactly at car position; all ordinary >48 Manhattan,boundary not admitted; B0C0 returns descriptor pointer,log A0 in source-level preflight; avoid deref invalid target in diagnostic
+N2,one ordinary point; car position exactly 48 horizontal units away,ordinary record accepted,log A0 selected address equals ordinary
+N3,one ordinary point; car position 49 horizontal units away,descriptor pointer remains unchanged,log no-candidate rather than asserting safe route
+N4,two ordinary points tied for least squared distance in radius,earlier physical record wins,log selected physical index
+N5,"valid A/B descriptors, swap preferred route on non-matching scheduler phase","+$2F2 can change, +$2FC/+$300 remain old",snapshot five car route pointers and global phase
+N6,same input on matching phase,B0C0 called; +$2FC nearest and +$300 next linked,snapshot physical-node membership and link destination
+S1,"Tyres0, bit0 CPU vs ordinary; same bit1 steering control, $42A4 nonzero",heading delta +960 vs +640 word units,log +$248 and pre/post +$272; no acceleration/speed adjustment
+S2,same as S1 but $42A4 zero,zero heading step in either mode,log unchanged +$272
+S3,"heading error near 15–20 degrees, otherwise same tyres/input",CPU continues generated throttle but ordinary may clear it,log +$2E1 bit7 before +$A8A0; compare original phase
+```
+
+```csv
+case,original_entry,setup,expected_native_fields,acceptance_boundary
+swap_direct,AEBA,candidateA != candidateB,2EE becomes old 2F6 and 2F6 old 2EE; no physics writes,source-exact bounded test
+conflict_timed_out,A43E,2D8 positive; successor equals opponent 300,2D8 decremented and no swap,do not force helper
+conflict_equal,A43E,2D8=0; own successor pointer equals other 300,AEBA swap occurs,only when native gate met
+conflict_non_equal,A43E,2D8=0; nonmatching opponent pointers,no swap,pointer not coordinate equality
+opponent_links,A43E,all 304/308/30C point to distinct valid car contexts,compare all three opponent 300 pointers,four-task ownership prerequisite
+retarget_after_swap,A3A2_A4FE,2EE/2F6 already swapped; phase 18EC low2 != car278,2F2 selected changed but 2FC/300 not necessarily refreshed,do not invent immediate nearest rebind
+retarget_phase_match,A4FE,18EC low2 == car278,2FC/300 native nearest-node refreshed,requires original position/route candidate
+pit_interruption,A3A2,bit7 requested + not finish sentinel; candidate pointers already swapped,C selected without corrupting 2EE/2F6,finish state and service flags must be genuine
+turbo_idx0,A4E8,car278=0,312=0x0190 (400),fixed source table
+turbo_idx1,A4E8,car278=1,312=0x017C (380),fixed source table
+turbo_idx2_yellow,A4E8,car278=2,312=0x0154 (340),not a speed or difficulty scalar
+turbo_idx3,A4E8,car278=3,312=0x0168 (360),fixed source table
+marker_turbo_request,A43E,312 expiry and current waypoint progress has bit7,generated control bit0 set and 312 reseeded,compare with same turbo stock
+manual_branch,A382,input mode bit0 clear,sample player+20 and branch to A492 without A43E,host extra red call must be isolated
+```
+
+Original Illinois fixtures previously staged for these comparisons: `Illinois_race.bin` 130 bytes, SHA256 `f3f1e713535e519207060c7973447ca649b32e735244ad9289a8dc457f786c9c`; `Illinois_routes_stored.bin` 828 bytes, SHA256 `5c810c2b2d146534421641f96ffe0557008504fdd0d7590c64d65f86a0ee8735`. The underlying retained source is the original `Disk.1` and the accepted fixture set, not the temporary `research/evidence` directory.
+
 ## Human lap validation
 
 Human lap counting is waypoint/progress based. It is not triggered by crossing the displayed flag position, the start-grid origin or the newly discovered pit-pickup rectangle.

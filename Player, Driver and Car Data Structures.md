@@ -234,6 +234,38 @@ The constructor `$9D48..$9DF4`, called at `$65EC`, creates **four heap-allocated
 
 Each A5 context is a coroutine node: `+$000.l` next-task link, `+$004.l` reverse link, `+$008.l` saved A7, a private stack below `+$20C`, and car working memory above. `$CD0C` saves the outgoing A7, follows `(A5)` into the next task's **different A5**, restores A7 and returns into that task's code. `$A2FE` and `$A7CA` are actual car-code yields. There is **no fixed car record stride**, and record addresses must not be computed by multiplying the car number. Details and exact original disassembly: [[Live Race Memory and Vehicle Contexts]].
 
+## Stage 3B original upgrade operands and CPU-mode constructor (13 October 2026)
+
+The source-level distinction between **upgrade current amount** and **purchase increment** is critical to standalone inputs. Each ordinary `$16`-byte player upgrade descriptor has its current amount at `+0` and its purchase increment at `+4`. Original `$9FF0..$A013` writes `$000A` to Turbos increment `player+$78` and `1` to the corresponding Brakes/Tyres/Crew/MPG/Engine increment words `$8E/$A4/$BA/$D0/$E6`. **This does not establish starting purchased amounts as 1.** Their actual starting values require the separate original constructor/reset trace. Pass 58's supplied player profiles must therefore be inspected without inferring retail start levels from the increment initialiser.
+
+| Descriptor / related field | Original retail consumer | Proven semantics and standalone cautions |
+|---|---|---|
+| `player+$A0.w` Tyres | `$A854` | Sets `car+$248.w=$0280+40×amount`; original generated/CPU mode increases result 50%, affecting both angular increment and corner throttle gate. |
+| `player+$CC.w` MPG | `$A7D2..$A7E8` | `D1.w=11−MPG`; the multiply operand is **the high word at `car+$244.w` after SWAP**, not the current speed `car+$246.w`. Negative command delta bypasses the positive-drain branch; retain exact 68000 word semantics. |
+| `player+$E2.w` Engine | `$A262..$A277` | Sets initial `car+$24A.w` and `car+$24C.w` from `(Engine+12)<<4`; Pass 58 does not run the complete retail player-upgrade initialiser. |
+| `player+$B6.w` Crew | `$A6A8` | Enters original incremental service/repair/refuelling timing; not a generic fuel decrement. |
+| `player+$34.w` Turbo stock | `$A8A0/$A916`, `$A99E` | Original activation is stock-limited and mode/input-edge dependent, not just a waypoint marker or cooldown expiry. |
+| `player+$5F.b` control source | `$A1E0/$A1E8`, `$A382`, `$A87E` | Original CPU/sampled-input distinction controls `car+$2DE` bit 0. Pass 58's live host clears this flag; CPU-mode parity remains to implement. |
+| `player+$6C.l` starting side | `$A1B6` with `race+$6C` | Original initial A/B preference, independent of later `$AEBA` opponent-triggered swap. |
+
+Exact MPG instruction semantics:
+
+```asm
+MOVEA.L $02E6(A5),A4
+MOVEQ   #$0B,D1
+SUB.W   $00CC(A4),D1
+MOVE.L  $0244(A5),D0   ; high word $244 command, low word $246 speed
+BMI.S   .nonpositive
+SWAP    D0             ; $244 command is now the low word
+MULU.W  D1,D0
+LSR.W   #1,D0
+SUB.W   D0,$02E4(A5)  ; fuel, not collision damage $2D2
+```
+
+For ordinary nonnegative low-word input values, this yields a per-invocation decrement resembling `floor(command×(11−MPG)/2)`, but **the native opcodes and exact low-word overflow/sign rules are normative**, not this simplified formula. Original `car+$2E4.w=$7FFF` is fuel, while `car+$2D2.w=$0200` is a separate collision damage reserve. An accepted native fuel-low or fuel-empty result does not prove warning/event-task or pit-refuel integration.
+
+The original yellow car's shorter `$A4E8` Turbo cooldown (340 versus 400/380/360 for the indexed peers), original route opportunities and CPU mode collectively affect relative pace. No universal yellow-only skill multiplier has been established. See [[Stage 3B - CPU Route Steering and Difficulty]] and [[Stage 3B - Fuel Damage and Native Pit Service]] for full source evidence.
+
 ## 5. Live vehicle working-field reference (retained findings, corrected pointer base)
 
 These are A5-relative values only where the original instruction **actually uses A5**. The four independent contexts are `$31A` bytes each, ending after word `+$318`. The lower region includes a task stack, so it is not a general contiguous list of physics fields. **The complete original instruction traces for the new Stage 1C field relationships are on [[Live Race Memory and Vehicle Contexts]].**

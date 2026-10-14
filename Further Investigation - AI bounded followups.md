@@ -1,0 +1,5 @@
+## Stage 3B — bounded outstanding AI/route parity items (13 October 2026; merge into the existing sole unresolved-work page)
+
+The **mechanism** of opponent-driven A/B candidate switching is now source-resolved: `$A43E` detects successor/other-target pointer equality after `+$2D8` gate and `$AEBA` swaps `+$2EE/+$2F6`. Record that fact on [[Waypoint, AI and Car Behaviour]]; do not list it as unknown. **Still not runtime-proven:** integrate `$AEBA` in the standalone, restore the initial `$A23C` `+$2D8=$00C8` gate, confirm later `$A4FE` retarget, and test C-pit interruption/release without losing A/B preference.
+
+The original `$A4E8` AI Turbo cooldowns vary by car index (400/380/**340 yellow**/360), but a universal AI difficulty setting and any other yellow-specific advantage remain unproved. Compare identical inputs/upgrades/markers/turbo stock and native timer expiries; do not manufacture a difficulty slider or car-speed handicap. The standalone's manual-red branch currently calls `$A43E` even though original input-source `$A382` branches directly to `$A492`; review the resulting extra CPU-state handling in a dedicated, controlled parity pass.

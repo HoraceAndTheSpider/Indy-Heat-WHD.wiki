@@ -1,0 +1,7 @@
+# Suggested append to `Live Race Memory and Vehicle Contexts.md`
+
+> **Append only to the current page.** Preserve previous ownership, scheduler, pit and graphics research.
+
+**AI nearest-route admission — additional native invariants.** `$A4FE..$A53D` stores the selected descriptor in `A5+$2F2` every call, but recalculates `A5+$2FC` closest node and `A5+$300` linked target only at `(A6+$18EC.w & 3)==A5+$278.w`. `$B0C0..$B105` scans exactly `descriptor+$08.w` ordinary physical records (not the appended boundary), uses six-byte stepping with Manhattan bound 48, and picks the first minimum squared distance. If none qualifies, `A0` is left as the descriptor pointer; `$A4FE` does not test a not-found flag before dereferencing link word `+4`. The original *link* may still address a boundary point, so do not confuse nearest-admission membership with graph validity. Future checks should inspect the pointer-range property before counting target updates as working.
+
+**Tyres/heading consumer correction.** `A5+$248.w`, seeded by `$A854` and increased 50% in generated CPU mode, is not merely a target-heading error/drive threshold at `$A412`. The native relative-input processor `$A8A0` directly applies it to `A5+$272.w` as an angular step when steering bits 1 or 3 are present and global `$42A4` enables steering. A change in CPU mode therefore affects angular response as well as permitted corner acceleration.

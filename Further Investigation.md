@@ -6,6 +6,14 @@ Prior update: Stage 3B pass 5: owner's Amiga `$B042` smoke test succeeded (`$RC=
 
 This is the **single Wiki page for unresolved work**. Settled data findings live on their subject pages and are not to be rediscovered. The Stage 1A result is on [[Live Race Memory and Vehicle Contexts]] and [[Player, Driver and Car Data Structures]]. The current code-level milestone, not older v0.172/test 50 handovers, is described on [[October 2026 Development Status]].
 
+## Latest Stage 3B engine state — 14 October 2026
+
+**Pass 63 is owner-accepted on the Amiga with `RC=0`.** Its original four-car physics, CPU routing, genuine fuel/MPG consumption, native damage and wall/vehicle impulses, auto pit demand, original A6A8 servicing/A6D6 release, Turbo activation, bottom telemetry and manual controls remain the stable baseline. The user specifically requested that further passes prioritise substantive original-code extraction rather than additional small host/UI improvements. The lack of observed A↔B conflict swaps remains a runtime-coverage question; A/B→C is the pit route and is not equivalent.
+
+**Pass 64 is a locally compiled, Amiga-unaccepted candidate from the newly supplied original Disk.1.** The recognised File Imploder main block at disk byte offset `$2C00` (sector 22) decompresses to exactly `$1206A` bytes, with SHA-256 `f17172dab27fa5b33fc61ee26a8efe9a0628ca5fab8806c38b0a27e967c09e1c`; all existing original opcode fixtures match this actual disk. The original A98C Turbo-maintenance path, A6E4 pit alignment leaf, C790/C7BE event-task request path, and existing CDF4/C7FC scheduler admission/epoch bodies now execute via their existing producers. P64 events use an explicitly **host-owned** 16-context memory allocation seam on a separate native-linked root; original event tasks are *not yet dispatched or rendered*. The C7C6/B8A8 allocator, CD18 retirement and original B1A8/B4A0/B520 coroutine execution remain missing and are top priority.
+
+**Next substantive source-first block:** close retail event scheduler coroutine dispatch/yield/retirement `$C7C6/$CD18`, service/crew sequence `$A53E..$A73D` and `$B1A8..$B3E9`, and effect/task display `$B3EA..$B54F` *as executing routines*. P64 includes **source-proven 512+578+358-byte contiguous original-code fixtures** for those ranges to accelerate the next integration. They are research/verification data, not claims of execution. Do not invent visual effects, boost coefficients or car force laws; do not mistake host event admission for authentic graphics coroutine scheduling.
+
 ## Current completion priorities
 
 The remaining work is deliberately narrow:
@@ -143,3 +151,17 @@ Keep these final checks: retail `MemConfig=1/CUSTOM2=0` within original `$80000`
 ## Release boundary
 
 HTML5 editor remains a `0.xxx` development line; the Dropbox mirror includes a v0.193-labelled targeted package, but the actual running build string and user acceptance take precedence. A true `v1.0` release must be the owner's deliberate decision after Special Functions, size/package cleanup and browser/runtime regression.
+
+## Stage 3B Pass 63 — native remaining work (14 October 2026)
+
+Pass 62 is Amiga-accepted (`RC=0`). Pass 63 is a locally built candidate correcting old P60/P61 output labels, compacting host-only gauges, supplying original A8A0-required throttle on manual Turbo-key events, and permitting red manual early service release through the already extracted A6D6. **These host-controller integrations do not count as newly extracted original instruction bytes.**
+
+Original-source work remains required: connect and schedule the complete native `$A5F4/$A640` pit event/coroutine lifecycle; establish the original moving-car-versus-committed-pit-car contact and crew injury event path (`$B1A8`, resource `$05`), box heading alignment/automatic rotation, early-release input and returned A/B route path, the original Turbo stock source/restock policy (if any), `$A98C` full Turbo maintenance and the game event allocator/scheduler/render/audio backends. The current `$A640..$A6E3` original fixture contains no direct `player+$34` Turbo write. Full retail HUD is also still missing; the current bottom telemetry is not retail graphics.
+
+Do not infer a race-engine extraction percentage from the pass number or the size of retained, unscheduled coroutine fixtures. Prioritise full transitive original call chains and larger runnable connected subsystems in subsequent passes.
+
+## Stage 3B Pass 64 — remaining native scheduler closure (14 October 2026)
+
+The game-source prerequisite is now resolved: the actual owner's Disk.1 is available and its complete `$1206A`-byte retail main image has been independently reconstructed. The narrow Pass 64 new active leaves (`$A98C`, `$A6E4`, `$C790`, `$C7BE`) total 70 bytes, and existing `$CDF4/$C7FC` run on live event admissions. The 16-slot host event allocator and independent event scheduler root remain interface boundaries, not native heap or original task lifetimes. The complete original sprite/event and pit coroutine source fixtures are present for a subsequent *larger* execution integration; their byte totals do **not** increase the running extracted engine total. The user-accepted P63 result is `RC=0`; Pass 64 remains pending the owner's test.
+
+Remaining tasks: replace host child retirement with original `$CD18` and task-memory semantics; audit and execute `$B1A8` pit-crew task and its injury path, pit-contact and box-facing lifecycle; run `$B520/$B4A0/$B3EA` effect coroutines with real scheduler and resources; replace the host Turbo starting-stock input with native purchased-upgrade source; verify any native pit Turbo refill; preserve working CPU, collisions, fuel and pit state. The full game engine size/completion ratio needs an audited reachable callgraph and excludes unrelated menus, assets and static data.

@@ -494,10 +494,10 @@ pickup top <= car screen Y < pickup top + 30
 For the X side, the approach path requires:
 
 ```text
-abs(car screen X - pickup centre X) < pickup half-width
+abs(car screen X - pickup centre X) <= pickup half-width
 ```
 
-The horizontal comparison is strict: equality with the half-width is outside the region.
+The native `$A3C8 CMP.W race+$30,D0` followed at `$A3CC` by `BGT.S` excludes only a **greater** signed X separation. Equality is admitted into the CPU pit-approach branch, provided the independent request and Y-band flags also permit it. This is the approach rectangle, not final service commitment.
 
 The live values used by these tests are:
 
@@ -525,10 +525,10 @@ In plain terms, the rectangle is the area where the game can acquire the pit app
 
 Final pit commitment occurs later and has additional runtime checks. The relevant proved behaviour is:
 
-- the existing pit-routing/state gate must be active;
+- physical commitment requires the original live state/timer/alignment gates; an explicit Route C request is **not independently mandatory** for `$A9D2` commitment;
 - the car must still have the vertical pickup-band state;
 - a pit-entry timer/state must have reached the point where commitment is allowed;
-- normally the car's live forward-speed value at `car+$246.w` must be below `$0100`; one existing runtime state can bypass this speed test;
+- for human-controlled cars the original `$A9D2` branch accepts `car+$246.w <= $0100` (the following branch is `BGT.S`, i.e. strictly greater is rejected); generated/CPU mode (`car+$2DE` bit 0) bypasses this speed comparison;
 - the car's integer world X must be within fewer than 3 units of its selected pit service X;
 - only then is the committed/in-pit state bit set.
 
@@ -563,7 +563,7 @@ X: 160 ± 78
 Y: 123 .. 152
 ```
 
-with the horizontal comparison using the strict `< half-width` test.
+with the horizontal CPU-approach comparison using **inclusive** `<= half-width` (so X=82 and X=238 are admitted on Illinois when other flags permit).
 
 ### Custom circuit 14 diagnostic evidence
 
@@ -580,6 +580,50 @@ A45  sequence 34  screen about (165,148)
 ```
 
 This gives a direct technical explanation for the observed custom-track behaviour where a slowly moving car on the normal road can be treated as entering the pits: the normal road/branch is physically passing through the inherited invisible Illinois pit-pickup region.
+
+## Original automatic pit commitment, service, exit and route recovery (Stage 3B)
+
+The existing retail and custom pit-record layouts above are authoritative. This section adds the previously unintegrated **original execution code**, not a replacement for the pickup rectangle or a host implementation. Original instruction bytes, checksum evidence and the source-level research are retained in [[Stage 3B - Fuel Damage and Native Pit Service]] and [[Stage 3B - Original Race Effects and Event Tasks]]. **Pass 58 (`RC=0`) exercises selected pit/pickup-adjacent mechanics but has not demonstrated the complete original service and exit.**
+
+### Approach, positional commitment and human/CPU mode
+
+Original `$A3A2` routes generated CPU control to its pit steering target when the live request/pickup gates apply; the approach X band is inclusive. The human sampled-input path and the generated CPU path have different branch/control timing. `$A9D2..$AA1B` carries the actual commitment: when the original update/global gate permits, decrement `car+$2FA`, honour its cooldown and existing bit-2 committed state, test pickup Y-band `car+$2DE` bit 1, and require integer-world service-X distance strictly **less than 3**. The normal speed check is **`car+$246 <= $0100`** (source `CMPI.W #$0100,$0246(A5)` followed by `BGT.S`), while CPU-mode `car+$2DE` bit 0 bypasses it. When satisfied, the original routine sets `car+$2DE` bit 2. The request bit/Route C and actual positional commitment are **separate**; a valid pickup need not come from the P-key adapter.
+
+The original Illinois centre/half-width are 160/78: screen X `81` is outside, `82` is accepted, `238` is accepted and `239` is outside. Its Y-band is `123 <= screenY <= 152`. These are original test boundaries, not extra editable circuit data fields.
+
+### Native committed-car update and service release
+
+The original `$A36E BSR.W $A53E` calls the committed-pit move/arrival routine. The original `$A372 BEQ.W $A4CA` may bypass servicing based on its returned condition codes. Otherwise `$A376 BSR.W $A640` enters native pit servicing and `$A37A BSR.W $A6D6` performs the release write, then continues `$A4CA`. Register and CCR effects of `$A53E` therefore matter; the standalone `HostAdvanceCommittedPitBox` is **not** interchangeable with this original call chain.
+
+At `$A640`, the retail game creates pit-crew event task `$B1A8` through `$C790` (task size `$244`), sets `event+$232.l` to the owning car (`A5`), sets `player+$36=2`, restores the base engine speed cap from `car+$24A`, invokes `$A6A8` incremental service and `$A6E4` heading correction, and releases when the original service flags permit. The **fuel reserve** `car+$2E4.w` is refilled progressively toward `$7FFF`; **collision damage reserve** `car+$2D2.w` is independently repaired, with the original Crew (`player+$B6`) descriptor affecting the service. Native `$A6D6` clears committed bit 2 of `car+$2DE` and writes `car+$2FA=$00C8` (200). `$A6A2` can call `$A5F4`; its signed vertical impulse must not be mistaken for a host movement kick.
+
+**Original pit release does not prove immediate unconditional A/B switching.** The game's Route C contains legitimate normal track and branch/rejoin records; inspect `car+$2EE` preference, `+$2F2` active descriptor and cadence-gated `+$2FC/+$300` nearest/steering target as separate steps. The accepted Pass 58 host still uses a second `P` release shortcut with cooldown `$0190`, and it must be replaced only alongside authentic native service and departure (not patched merely to appear closer). The relevant visual test must observe commitment, service start, fuel addition, repair, service completion, bit clear, route acquisition and physical departure independently.
+
+### Positional/commitment test vectors — native source reference
+
+```csv
+test,centreX,halfwidth,projectedX,requested_bit7,yband_bit1,abs_dx,ordinary_route_bgt,approach_x_accepted
+left_outside,160,78,81,1,1,79,1,0
+left_equal,160,78,82,1,1,78,0,1
+middle,160,78,160,1,1,0,0,1
+right_equal,160,78,238,1,1,78,0,1
+right_outside,160,78,239,1,1,79,1,0
+no_request,160,78,160,0,1,0,not_reached,0
+no_yband,160,78,160,1,0,0,not_reached,0
+```
+
+```csv
+case,MPG_amount,command_car_plus_244_signed,speed_car_plus_246,fuel_before,expected_delta_for_this_call,fuel_after,note
+delta10_mpg0_speed100,0,10,100,32767,55,32712,positive command; speed is NOT the multiplication operand
+delta10_mpg0_speed700,0,10,700,32767,55,32712,"same delta, changed speed: exact same fuel decrement"
+delta10_mpg1_speed100,1,10,100,32767,50,32717,retail amount 1 if supplied
+delta5_mpg0_speed100,0,5,100,32767,27,32740,low word shift rounds 55/2 ->27
+delta5_mpg1_speed100,1,5,100,32767,25,32742,5*10/2 = 25
+delta0_mpg0_speed700,0,0,700,32767,0,32767,coasting zero positive command
+brake13_mpg0_speed700,0,-13,700,32767,0,32767,negative delta: BMI bypass
+```
+
+The vectors are reference arithmetic/input cases; they have **not** themselves been accepted on Amiga. Source range addresses are runtime positions in the original main image, not final standalone load addresses.
 
 ## Pit records
 

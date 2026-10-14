@@ -1,0 +1,5 @@
+### Clarification — original `$9FF0–$A013` does not set starting upgrade **amount** to one
+
+At original `$9FF0` the code writes `#$000A` to `player+$78.w` (Turbos descriptor `$74` **increment** at +4); then it writes `D0=1` to `player+$8E/$A4/$BA/$D0/$E6` — the +4 *increments* of Brakes/Tyres/Crew/MPG/Engine. The already documented per-descriptor +0 *current amount* is a **different word**. Source-only claims that the retail initialiser sets current amounts of these five upgrades to one on this evidence are incorrect. The current amount needs a separate actual-reset/constructor trace and must not be guessed as either zero or one. This corrects the earlier Stage3B fuel/pit preparation summary and prevents an invalid engine-ceiling comparison.
+
+The car handling consumer `$A854` additionally gives internally generated/CPU mode (`car+$2DE bit0` set by the original `$A1E8` player+$5F condition) a 1.5× heading-error threshold compared with sampled-input mode at the same Tyres amount. This affects when `$A412` clears throttle during turns. See the Stage 3B AI research round 2 page for opcode parity, stock Illinois A/B selection and exact P58 host discrepancies.

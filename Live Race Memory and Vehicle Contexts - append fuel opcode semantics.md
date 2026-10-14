@@ -1,0 +1,7 @@
+<!-- APPEND to the existing Stage 1C per-car movement / source-consumer section, after +$244/+246 and fuel +$2E4 notes. Do not replace the car context map. -->
+
+### Source-verified fuel operand at `$A7D2` (13 October 2026)
+
+The original `$A7DC MOVE.L $0244(A5),D0` loads **two consecutive words**: signed commanded delta `car+$244.w` into the upper half and live forward speed `car+$246.w` into the lower half. `$A7E0 BMI.S` skips depletion for negative delta; `$A7E2 SWAP D0` places **`car+$244.w`**, not `+$246`, in the low word for `$A7E4 MULU.W D1,D0`, where `$A7D6/$A7D8` set `D1.w=11−player+$CC.w` (MPG). `$A7E6 LSR.W #1,D0` then reduces the low word before subtracting it at `$A7E8` from `car+$2E4.w` fuel reserve. For ordinary small nonnegative command inputs, per-update decrement is `floor(command×(11−MPG)/2)`, **not** `floor(speed×(11−MPG)/2)`. Preserve the exact `MULU.W` and `LSR.W` low-word semantics for out-of-range input profiles; do not rewrite physics to this approximate formula. The low-fuel `$2EE0` threshold calls the original `$ACE4` shared warning event (deferred in P58), so native fuel depletion can occur without native pit request in that candidate.
+
+Only a per-call source relationship is established. Original tick cadence, player upgrade initialisation and completion of the pit warning/service engine remain separate. See [[Stage 3B - Fuel Operand and Pit Gate Source Audit]] and earlier [[Stage 3B - Native Pit Pickup, Service Exit and Graphics Effect Source Map]].
